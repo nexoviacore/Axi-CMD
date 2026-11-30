@@ -1702,17 +1702,6 @@ if (typeof document !== "undefined") {
                     if (u !== null) incoming.add(u);
                     if (u === null || !seen.has(u)) current.push(item);
                 });
-                // new code: fallback for servers still on the old fn_axi_getstructs_obj, which returned the field rows
-                // after all the records, so a form with many records got its fields only on the last page and they were
-                // dropped here (e.g. "Message ID (msgid) [field]" never showed). The current function (1510311) returns
-                // the fields first, with page 1, so this then adds nothing. Add the ones the list does not hold yet.
-                if (fieldItems.length > 0) {
-                    const heldText = new Set(current.filter(isFieldItem).map(r => String(r.displaydata || "").toLowerCase()));
-                    fieldItems.forEach(item => {
-                        const text = String(item.displaydata || "").toLowerCase();
-                        if (!heldText.has(text)) { heldText.add(text); current.push(item); }
-                    });
-                }
                 // Rows that were only merged from a search and have now arrived as a real page are plain rows again
                 if (!cleanTerm) {
                     current.forEach(item => { if (item && item.__fromSearch && incoming.has(uidOf(item))) delete item.__fromSearch; });
