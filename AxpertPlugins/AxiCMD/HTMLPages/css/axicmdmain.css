@@ -1498,6 +1498,12 @@ body.axi-cmd-disabled #axiFavDeleteModalOverlay {
   color: #8a91a8;
 }
 
+/* new code: "No Autogenerate fields or fields with Allow Duplicate set to false are available ..." in amber, so it
+   reads as a warning rather than a plain status line (beats the inline grey set on every message row) */
+.axi-suggestions li.axi-suggestion-system-message.axi-no-keyfield-message {
+  color: #b45309 !important;
+}
+
 /* "Click here" in the "No key field available" message: opens the form in the Developer Studio */
 .axi-suggestions li.axi-suggestion-system-message .axi-msg-link {
   color: #1d2547 !important;

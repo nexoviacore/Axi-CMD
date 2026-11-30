@@ -6041,7 +6041,13 @@ if (typeof document !== "undefined") {
             // new code: in key mode the button stays on top of the "no match" messages (paging / searching ones excluded)
             // old code: const withKeyButton = msgs => (editViewTarget ? [otherFieldsOption, ...msgs] : msgs);
             // new code: the button with the Keyfield label (editViewTarget.modeButton)
-            const withKeyButton = msgs => (editViewTarget ? [editViewTarget.modeButton || otherFieldsOption, ...msgs] : msgs);
+            // old code: const withKeyButton = msgs => (editViewTarget ? [editViewTarget.modeButton || otherFieldsOption, ...msgs] : msgs);
+            // new code: after a field was picked, the read-only Keyfield row stays on top of its values and messages
+            const editViewValueLabel = (!editViewTarget && apiSourceName === "axi_getstructsdata" && tokens.length === 4)
+                ? getEditViewKeyfieldLabelRow(tokens)
+                : null;
+            const withKeyButton = msgs => (editViewTarget ? [editViewTarget.modeButton || otherFieldsOption, ...msgs]
+                : (editViewValueLabel ? [editViewValueLabel, ...msgs] : msgs));
 
             if (isDynamicSource) {
                 if (cleanSearch.length >= 3) {
@@ -6302,6 +6308,10 @@ if (typeof document !== "undefined") {
                 const modeButton = editViewTarget.modeButton || otherFieldsOption;
                 resultList.unshift(modeButton);
                 filteredObjects.unshift(modeButton);
+            } else if (editViewValueLabel) {
+                // new code: values of a picked field: the read-only Keyfield row on top
+                resultList.unshift(editViewValueLabel);
+                filteredObjects.unshift(editViewValueLabel);
             }
 
             ///added this for sinlge fieldname and fieldvalue(T)
@@ -6479,6 +6489,28 @@ if (typeof document !== "undefined") {
      */
     function withKeyfieldLabel(option, keyfieldName) {
         return keyfieldName ? { ...option, keyfieldLabel: `Keyfield (${keyfieldName})` } : option;
+    }
+
+    /**
+     * Read-only "Keyfield (<name>)" row pinned above the values of a picked field ("edit / view <form> <field> ..."),
+     * so the label stays visible after a field was chosen. It is drawn like the mode button row but without a button,
+     * and picking it does nothing (see apply).
+     * @param {string[]} tokens - Command tokens, command first (already swapped); tokens[2] is the picked field.
+     * @returns {object|null} The row, or null when the form has no Key Field or tokens[2] is not one of its fields.
+     */
+    function getEditViewKeyfieldLabelRow(tokens) {
+        const cmd = cleanString(tokens[0] || "").toLowerCase();
+        if (cmd !== "edit" && cmd !== "view") return null;
+        const form = getTargetEntityObj(tokens[1], cmd);
+        const stype = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
+        if (!form || (stype !== "t" && stype !== "tstruct")) return null;
+        const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
+        const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
+        if (!keyfieldName) return null;
+        const field = getMatchedField(cleanCommandToken(tokens[2] || ""), form.name || form.NAME);
+        if (!field || !isEditViewFieldRow(field)) return null;
+        const label = `Keyfield (${keyfieldName})`;
+        return { displaydata: label, name: "KEYFIELD_LABEL", isEditViewModeButton: true, keyfieldLabelOnly: true, keyfieldLabel: label };
     }
 
     /**
@@ -7667,6 +7699,8 @@ if (typeof document !== "undefined") {
                 li.style.color = "#6c757d";
                 li.style.fontStyle = "italic";
                 setStatusText(li, displayText);
+                // new code: the no Autogenerate / Allow Duplicate fields message stands out in its own colour
+                if (isNoKeyFieldMessage(text)) li.classList.add("axi-no-keyfield-message");
                 // new code: "No key field available ...": a "Click here" link that opens the form in the Developer Studio
                 const studioTransid = getNoKeyFieldStudioTarget(text);
                 if (studioTransid) {
@@ -7713,21 +7747,26 @@ if (typeof document !== "undefined") {
                     keyLabel.append(keyIcon, keyText);
                     li.appendChild(keyLabel);
                 }
-                li.appendChild(btn);
-                // new code: what the button does, and the Enter key while it is the keyboard selection
-                // old code
-                // if (item.hint) {
-                //     const hint = document.createElement("span");
-                //     hint.className = "axi-mode-button-hint";
-                //     hint.textContent = item.hint;
-                //     li.appendChild(hint);
-                // }
-                // new code: the hint is the button's tooltip instead of text next to it
-                if (item.hint) btn.title = item.hint;
-                const kbd = document.createElement("kbd");
-                kbd.className = "axi-mode-button-kbd";
-                kbd.textContent = "Enter";
-                li.appendChild(kbd);
+                // new code: the label-only row above the values of a picked field has no button, hint or Enter key
+                if (item.keyfieldLabelOnly) {
+                    li.classList.add("axi-keyfield-label-row");
+                } else {
+                    li.appendChild(btn);
+                    // new code: what the button does, and the Enter key while it is the keyboard selection
+                    // old code
+                    // if (item.hint) {
+                    //     const hint = document.createElement("span");
+                    //     hint.className = "axi-mode-button-hint";
+                    //     hint.textContent = item.hint;
+                    //     li.appendChild(hint);
+                    // }
+                    // new code: the hint is the button's tooltip instead of text next to it
+                    if (item.hint) btn.title = item.hint;
+                    const kbd = document.createElement("kbd");
+                    kbd.className = "axi-mode-button-kbd";
+                    kbd.textContent = "Enter";
+                    li.appendChild(kbd);
+                }
             } else if (typeof item === 'object' && item.isExecutable) {
                 li.style.fontWeight = "bold";
                 li.style.color = "#22c55e";
@@ -7988,6 +8027,11 @@ if (typeof document !== "undefined") {
         // new code: "Search with fields" / "Search with key field value" of "edit / view <form>": switch the list, run nothing.
         // A word typed for the other list is dropped, the form and the command stay.
         if (typeof selectedItem === "object" && selectedItem.isEditViewModeButton) {
+            // new code: the read-only Keyfield row above a picked field's values does nothing
+            if (selectedItem.keyfieldLabelOnly) {
+                input.focus();
+                return;
+            }
             const modeText = input.value;
             const modeRawTokens = getTokens(modeText, false);
             const modeTokens = [...modeRawTokens];
@@ -16850,6 +16894,9 @@ if (typeof document !== "undefined") {
         const form = formToken ? getTargetEntityObj(formToken, "edit") : null;
         const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         const transid = (formType === "t" || formType === "tstruct") ? (form.name || form.NAME || "") : "";
+        // new code: remembered so render() can draw this message in its own colour (see isNoKeyFieldMessage)
+        const texts = getNoKeyFieldMessage.texts || (getNoKeyFieldMessage.texts = new Set());
+        texts.add(message);
         const store = getNoKeyFieldMessage.studioTargets || (getNoKeyFieldMessage.studioTargets = new Map());
         // old code: if (transid) store.set(message, transid);
         // new code: no link wanted: forget a link an earlier "configure keyfield" set for the same message text
@@ -16864,6 +16911,16 @@ if (typeof document !== "undefined") {
      * @returns {string} The transid, or "" when the row is not such a message, the form is unknown, or the user has no
      *                   build access to tstructs.
      */
+    /**
+     * True when a suggestion row is the "No Autogenerate fields or fields with Allow Duplicate set to false ..." message.
+     * @param {string} message - Text of a suggestion row.
+     * @returns {boolean}
+     */
+    function isNoKeyFieldMessage(message) {
+        const texts = getNoKeyFieldMessage.texts;
+        return !!texts && typeof message === "string" && texts.has(message);
+    }
+
     function getNoKeyFieldStudioTarget(message) {
         const store = getNoKeyFieldMessage.studioTargets;
         const transid = (store && typeof message === "string") ? (store.get(message) || "") : "";
