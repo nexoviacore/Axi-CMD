@@ -6496,7 +6496,8 @@ if (typeof document !== "undefined") {
      * so the label stays visible after a field was chosen. It is drawn like the mode button row but without a button,
      * and picking it does nothing (see apply).
      * @param {string[]} tokens - Command tokens, command first (already swapped); tokens[2] is the picked field.
-     * @returns {object|null} The row, or null when the form has no Key Field or tokens[2] is not one of its fields.
+     * @returns {object|null} The row, or null when tokens[2] is not one of the form's fields. Forms with and without a
+     *   Key Field get the same row ("Selected field (<fname>)" plus "Search with other fields").
      */
     function getEditViewKeyfieldLabelRow(tokens) {
         const cmd = cleanString(tokens[0] || "").toLowerCase();
@@ -6504,13 +6505,38 @@ if (typeof document !== "undefined") {
         const form = getTargetEntityObj(tokens[1], cmd);
         const stype = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         if (!form || (stype !== "t" && stype !== "tstruct")) return null;
-        const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
-        const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
-        if (!keyfieldName) return null;
+        // old code: only forms with a Key Field got this row
+        // const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
+        // const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
+        // if (!keyfieldName) return null;
+        // new code: a form without a Key Field also shows the picked field and "Search with other fields" (back to its
+        // field list, which for such a form is shown directly with no button)
         const field = getMatchedField(cleanCommandToken(tokens[2] || ""), form.name || form.NAME);
         if (!field || !isEditViewFieldRow(field)) return null;
-        const label = `Keyfield (${keyfieldName})`;
-        return { displaydata: label, name: "KEYFIELD_LABEL", isEditViewModeButton: true, keyfieldLabelOnly: true, keyfieldLabel: label };
+        // old code
+        // const label = `Keyfield (${keyfieldName})`;
+        // return { displaydata: label, name: "KEYFIELD_LABEL", isEditViewModeButton: true, keyfieldLabelOnly: true, keyfieldLabel: label };
+        // new code: the picked field replaces the Keyfield label ("Selected field (<fname>)"), and "Search with other
+        // fields" stays clickable to pick another field (apply drops the field and value typed after the form)
+        const fnameMatch = /\(([^()]+)\)\s*\[field\]\s*$/i.exec(String(field.displaydata || ""));
+        // old code
+        // const fieldName = String((fnameMatch && fnameMatch[1]) || field.name || field.caption || cleanCommandToken(tokens[2] || "")).trim();
+        // return {
+        //     ...otherFieldsOption,
+        //     fromFieldValues: true,
+        //     ...(fieldName ? { keyfieldLabel: `Selected field (${fieldName})`, keyfieldLabelIcon: "filter_alt" } : {})
+        // };
+        // new code: "Selected Field: <caption>(<fname>)"; a missing caption gives "Selected Field: <fname>" (no empty
+        // brackets), a missing fname gives "Selected Field: <caption>", neither gives the button alone
+        const captionMatch = /^(.*?)\s*\([^()]+\)\s*\[field\]\s*$/i.exec(String(field.displaydata || ""));
+        const fieldCaption = String(field.caption || (captionMatch && captionMatch[1]) || "").trim();
+        const fieldName = String((fnameMatch && fnameMatch[1]) || field.name || (fieldCaption ? "" : cleanCommandToken(tokens[2] || ""))).trim();
+        const selectedText = (fieldCaption && fieldName) ? `${fieldCaption}(${fieldName})` : (fieldName || fieldCaption);
+        return {
+            ...otherFieldsOption,
+            fromFieldValues: true,
+            ...(selectedText ? { keyfieldLabel: `Selected Field: ${selectedText}`, keyfieldLabelIcon: "filter_alt" } : {})
+        };
     }
 
     /**
@@ -7741,7 +7767,9 @@ if (typeof document !== "undefined") {
                     const keyIcon = document.createElement("span");
                     keyIcon.className = "material-icons material-icons-style";
                     keyIcon.setAttribute("aria-hidden", "true");
-                    keyIcon.textContent = "key";
+                    // old code: keyIcon.textContent = "key";
+                    // new code: "Selected field (<name>)" carries its own icon
+                    keyIcon.textContent = item.keyfieldLabelIcon || "key";
                     const keyText = document.createElement("span");
                     keyText.textContent = item.keyfieldLabel;
                     keyLabel.append(keyIcon, keyText);
@@ -8040,7 +8068,11 @@ if (typeof document !== "undefined") {
                 [modeTokens[0], modeTokens[1]] = [modeTokens[1], modeTokens[0]];
             }
             editViewFieldSearchKey = selectedItem.name === otherFieldsOption.name ? getEditViewModeKey(modeTokens) : null;
-            if (!modeText.endsWith(" ") && modeRawTokens.length >= 3) {
+            // new code: "Search with other fields" above a picked field's values: back to the field list, so the field
+            // and any value typed after it are dropped (form and command stay)
+            if (selectedItem.fromFieldValues && modeRawTokens.length >= 3) {
+                input.value = modeRawTokens.slice(0, 2).join(" ") + " ";
+            } else if (!modeText.endsWith(" ") && modeRawTokens.length >= 3) {
                 input.value = modeRawTokens.slice(0, -1).join(" ") + " ";
             }
             input.focus();
@@ -16872,8 +16904,11 @@ if (typeof document !== "undefined") {
         const tstructRef = formName ? `'${formName}' tstruct` : "this tstruct";
        
         // new code: names the field kinds first, the tstruct in double quotes at the end
-        const message = axiStatusMsg(`No Autogenerate fields or fields with Allow Duplicate set to false are available` +
-            `${formName ? ` for "${formName}"` : ""}.`);
+        // const message = axiStatusMsg(`No Autogenerate fields or fields with Allow Duplicate set to false are available` +
+        //     `${formName ? ` for "${formName}"` : ""}.`);
+
+        const message = axiStatusMsg(`Non Duplicate fields are not available` +
+            ` for "${formName}"`);
         const form = formToken ? getTargetEntityObj(formToken, "edit") : null;
         const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         const transid = (formType === "t" || formType === "tstruct") ? (form.name || form.NAME || "") : "";
