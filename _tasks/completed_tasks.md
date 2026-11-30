@@ -325,6 +325,10 @@ Tstruct/iview name: Duplicate Name Tstruct vs Iview in pgbase114
 7. In Run Command Submit and New buttons were not listing. 
 
 
+1. If the keyfield is configured for a tstruct. Show button "search with field". (The hint should be a tooltip). Implement a button called Keyfield (field name) (unclickable) values.  clickable button "Search with other fields". If a user click on field we need to bring the field values. 
+2. If the keyfield is not defined do not show keyfield button. show the field name directly. 
+3. If the keyfield and fields have allowduplicate true means we need to throw a toast message. No keyfield and allowduplicate false is not configured.  
+
 
 
 
