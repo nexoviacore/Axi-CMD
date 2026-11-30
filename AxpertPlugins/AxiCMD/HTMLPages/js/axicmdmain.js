@@ -11615,6 +11615,24 @@ if (typeof document !== "undefined") {
             return [];
         }
 
+        // new code: edit never opens the form without a record to load. A form with a Key Field needs its key value
+        // ("<form> edit <value>"); a form without one needs a field and its value ("<form> edit <field> <value>").
+        const editHasKeyField = ["t", "true"].includes(String(struct_row?.keyfieldforedit ?? struct_row?.KEYFIELDFOREDIT ?? "").toLowerCase());
+        const typedAfterForm = tokens.slice(2).filter(t => cleanCommandToken(t || "").trim() !== "");
+        if (typedAfterForm.length === 0) {
+            showToast(editHasKeyField
+                ? `Select a record of '${rawStruct}' to edit.`
+                : `Select a field of '${rawStruct}' and type its value to edit.`);
+            return;
+        }
+        if (!editHasKeyField && typedAfterForm.length < 2) {
+            const typedField = getMatchedField(typedAfterForm[0], transId);
+            showToast(typedField
+                ? `A value is required after the field '${typedField.caption || typedField.name || typedAfterForm[0]}'.`
+                : `Select a field of '${rawStruct}' and type its value to edit.`);
+            return;
+        }
+
         setEditSessionState(transId)
 
         if (tokens.length === 3) {
@@ -16825,7 +16843,10 @@ if (typeof document !== "undefined") {
         // new code: says only that no such field exists, without the Developer Studio instruction
         // old code: const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate = false.`);
         // new code: reads "Allow Duplicate set to false"
-        const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate set to false.`);
+        // old code: const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate set to false.`);
+        // new code: names the field kinds first, the tstruct in double quotes at the end
+        const message = axiStatusMsg(`No Autogenerate fields or fields with Allow Duplicate set to false are available` +
+            `${formName ? ` for "${formName}"` : ""}.`);
         const form = formToken ? getTargetEntityObj(formToken, "edit") : null;
         const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         const transid = (formType === "t" || formType === "tstruct") ? (form.name || form.NAME || "") : "";
