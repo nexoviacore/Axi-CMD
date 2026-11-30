@@ -315,29 +315,17 @@ Tasks Planned for next release (23/11/2026):
 
 ### 3. No Duplicate Values in Fields
 
-
-
 ### 4. Remove the queuejson from the install command payload. 
 
+5. Open any form in normal mode and open different form create page in pop up mode using View action.Click on Clear Cache and Reload form option in pop up mode.Observed that the form in normal mode is changed to the form opened in pop up mode.And it keeps on loading in pop up.
 
-
-
-26/11/2026
-
-1. Open any form in normal mode and open different form create page in pop up mode using View action.Click on Clear Cache and Reload form option in pop up mode.Observed that the form in normal mode is changed to the form opened in pop up mode.And it keeps on loading in pop up.
-
-2. When Tstruct and Iview have same transid/caption,then selecting iview is displaying View,Create,Edit,Source options.
+6. When Tstruct and Iview have same transid/caption,then selecting iview is displaying View,Create,Edit,Source options.
 Tstruct/iview name: Duplicate Name Tstruct vs Iview in pgbase114
 
 
-Axpert: AW_11.4.0.0 (release60)
-AxiCMD: v1.1.2
 
 
-27/11/2026
 
-1. Add Before scripts for a__ax tstruct. 
-2. Axi_installed_products should be the part of AxiCMD Structures. 
 
 
 
