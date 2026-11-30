@@ -16819,8 +16819,13 @@ if (typeof document !== "undefined") {
         //     `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`);
         // new code: same message; render() adds a "Click here" link after it that opens the form in the Developer Studio,
         // for a user with build access when the form resolves to a tstruct (see getNoKeyFieldStudioTarget)
-        const message = axiStatusMsg(`${noKeyFieldMessageStart()}${forForm}. ` +
-            `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`);
+        // old code
+        // const message = axiStatusMsg(`${noKeyFieldMessageStart()}${forForm}. ` +
+        //     `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`);
+        // new code: says only that no such field exists, without the Developer Studio instruction
+        // old code: const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate = false.`);
+        // new code: reads "Allow Duplicate set to false"
+        const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate set to false.`);
         const form = formToken ? getTargetEntityObj(formToken, "edit") : null;
         const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         const transid = (formType === "t" || formType === "tstruct") ? (form.name || form.NAME || "") : "";
