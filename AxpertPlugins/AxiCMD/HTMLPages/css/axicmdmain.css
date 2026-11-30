@@ -1471,6 +1471,33 @@ body.axi-cmd-disabled #axiFavDeleteModalOverlay {
   display: inline-block;
 }
 
+/* new code: read-only "Keyfield (<name>)" next to "Search with other fields": looks disabled, stays readable,
+   no pointer and no hover change (the row's mousedown handler skips it) */
+.axi-suggestions li.axi-mode-button-item .axi-keyfield-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  height: 30px;
+  padding-inline: 10px 12px;
+  background: #eef0f5;
+  border: 1px dashed #c9cedb;
+  border-radius: 6px;
+  color: #5b6482;
+  font-family: "Segoe UI", system-ui, -apple-system, "Noto Sans Arabic", sans-serif;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+}
+
+.axi-suggestions li.axi-mode-button-item .axi-keyfield-label .material-icons {
+  font-size: 16px;
+  color: #8a91a8;
+}
+
 /* "Click here" in the "No key field available" message: opens the form in the Developer Studio */
 .axi-suggestions li.axi-suggestion-system-message .axi-msg-link {
   color: #1d2547 !important;

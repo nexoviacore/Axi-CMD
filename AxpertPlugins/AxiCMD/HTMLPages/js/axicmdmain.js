@@ -476,7 +476,10 @@ if (typeof document !== "undefined") {
     // old code
     // const otherFieldsOption = { displaydata: "Search with fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by another field" };
     // new code: hint reads "Find the record by fields"
-    const otherFieldsOption = { displaydata: "Search with fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by fields" };
+    // old code
+    // const otherFieldsOption = { displaydata: "Search with fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by fields" };
+    // new code: button reads "Search with other fields"; a read-only "Keyfield (<name>)" label sits next to it (see withKeyfieldLabel)
+    const otherFieldsOption = { displaydata: "Search with other fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by fields" };
     const keyFieldOption = { displaydata: "Search with key field value", name: "KEY_FIELD_ACTION", isEditViewModeButton: true, icon: "key", hint: "Back to the key field values" };
     // new code: "<cmd>|<form>" (lower case) while "Search with fields" is on for that form, null otherwise
     let editViewFieldSearchKey = null;
@@ -6047,7 +6050,9 @@ if (typeof document !== "undefined") {
             }
             if (editViewTarget) dataList = editViewTarget.records;
             // new code: in key mode the button stays on top of the "no match" messages (paging / searching ones excluded)
-            const withKeyButton = msgs => (editViewTarget ? [otherFieldsOption, ...msgs] : msgs);
+            // old code: const withKeyButton = msgs => (editViewTarget ? [otherFieldsOption, ...msgs] : msgs);
+            // new code: the button with the Keyfield label (editViewTarget.modeButton)
+            const withKeyButton = msgs => (editViewTarget ? [editViewTarget.modeButton || otherFieldsOption, ...msgs] : msgs);
 
             if (isDynamicSource) {
                 if (cleanSearch.length >= 3) {
@@ -6134,7 +6139,9 @@ if (typeof document !== "undefined") {
             }
             if (apiSourceName === "axi_primaryfieldlist" && dataList.length === 0) {
                 filteredObjects = [];
-                return [getNoKeyFieldMessage(tokens[2])];
+                // old code: return [getNoKeyFieldMessage(tokens[2])];
+                // new code: the message only, without the "Click here" link (same as edit / view)
+                return [getNoKeyFieldMessage(tokens[2], { noLink: true })];
             }
 
             let filtered = dataList.filter(item => {
@@ -6299,8 +6306,13 @@ if (typeof document !== "undefined") {
 
             // new code: edit / view key mode: "Search with fields" goes on top, above Go / Pop-Up of view
             if (editViewTarget) {
-                resultList.unshift(otherFieldsOption);
-                filteredObjects.unshift(otherFieldsOption);
+                // old code
+                // resultList.unshift(otherFieldsOption);
+                // filteredObjects.unshift(otherFieldsOption);
+                // new code: the button with the Keyfield label
+                const modeButton = editViewTarget.modeButton || otherFieldsOption;
+                resultList.unshift(modeButton);
+                filteredObjects.unshift(modeButton);
             }
 
             ///added this for sinlge fieldname and fieldvalue(T)
@@ -6471,6 +6483,16 @@ if (typeof document !== "undefined") {
     }
 
     /**
+     * A copy of an edit / view mode button that also shows the read-only "Keyfield (<name>)" label in its row.
+     * @param {object} option - otherFieldsOption or keyFieldOption.
+     * @param {string} keyfieldName - The form's key field; empty gives the button unchanged (no label).
+     * @returns {object} The button item.
+     */
+    function withKeyfieldLabel(option, keyfieldName) {
+        return keyfieldName ? { ...option, keyfieldLabel: `Keyfield (${keyfieldName})` } : option;
+    }
+
+    /**
      * The list after "edit <form>" and "view <form>". Both commands use this one helper so they cannot drift apart.
      * - The form has a Key Field (keyfieldforedit "T"): its key values (the record rows). The caller pins
      *   "Search with fields" on top and keeps paging and server search of the records as before.
@@ -6495,13 +6517,20 @@ if (typeof document !== "undefined") {
         // new code: 'T' / 't' / true, whatever case the data source returns
         const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
         const rows = Array.isArray(dataList) ? dataList : [];
+        // new code: the key field's name, shown read-only as "Keyfield (<name>)" next to the mode button
+        const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
         if (hasKeyField && editViewFieldSearchKey !== getEditViewModeKey(tokens)) {
-            return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)) };
+            // old code: return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)) };
+            // new code: also the "Search with other fields" button to pin, carrying the Keyfield label
+            return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)), modeButton: withKeyfieldLabel(otherFieldsOption, keyfieldName) };
         }
 
         // old code: const pinned = hasKeyField ? [keyFieldOption] : [];
         // new code: view keeps Go / Pop-Up (open the form's list) under the button, as it does in key mode
-        const pinned = [...(hasKeyField ? [keyFieldOption] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
+        // old code
+        // const pinned = [...(hasKeyField ? [keyFieldOption] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
+        // new code: the Keyfield label stays visible after "Search with other fields" was picked
+        const pinned = [...(hasKeyField ? [withKeyfieldLabel(keyFieldOption, keyfieldName)] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
         // the list could not be loaded: nothing to pick (the existing retry applies)
         if (loadFailed) return { fieldMode: true, items: pinned };
 
@@ -6523,7 +6552,11 @@ if (typeof document !== "undefined") {
         if (fields.length === 0) {
             // old code: return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [getNoKeyFieldMessage(tokens[1])] };
             // new code: Go / Pop-Up of view stay above the message
-            return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1])] };
+            // old code
+            // return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1])] };
+            // new code: no Key Field and an empty field list (fn_axi_getstructs_obj already filters the fields): the
+            // message only, without the "Click here" link
+            return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1], { noLink: true })] };
         }
 
         const typed = String(partialTyped || "").trim().toLowerCase();
@@ -7676,14 +7709,32 @@ if (typeof document !== "undefined") {
                 const label = document.createElement("span");
                 label.textContent = item.displaydata;
                 btn.append(icon, label);
+                // new code: read-only "Keyfield (<name>)" before the button: no handler, no tabindex, not a pointer
+                // (the list's mousedown handler skips it, see setupEventListeners)
+                if (item.keyfieldLabel) {
+                    const keyLabel = document.createElement("span");
+                    keyLabel.className = "axi-keyfield-label";
+                    keyLabel.setAttribute("aria-disabled", "true");
+                    const keyIcon = document.createElement("span");
+                    keyIcon.className = "material-icons material-icons-style";
+                    keyIcon.setAttribute("aria-hidden", "true");
+                    keyIcon.textContent = "key";
+                    const keyText = document.createElement("span");
+                    keyText.textContent = item.keyfieldLabel;
+                    keyLabel.append(keyIcon, keyText);
+                    li.appendChild(keyLabel);
+                }
                 li.appendChild(btn);
                 // new code: what the button does, and the Enter key while it is the keyboard selection
-                if (item.hint) {
-                    const hint = document.createElement("span");
-                    hint.className = "axi-mode-button-hint";
-                    hint.textContent = item.hint;
-                    li.appendChild(hint);
-                }
+                // old code
+                // if (item.hint) {
+                //     const hint = document.createElement("span");
+                //     hint.className = "axi-mode-button-hint";
+                //     hint.textContent = item.hint;
+                //     li.appendChild(hint);
+                // }
+                // new code: the hint is the button's tooltip instead of text next to it
+                if (item.hint) btn.title = item.hint;
                 const kbd = document.createElement("kbd");
                 kbd.className = "axi-mode-button-kbd";
                 kbd.textContent = "Enter";
@@ -9709,6 +9760,8 @@ if (typeof document !== "undefined") {
             const li = e.target.closest ? e.target.closest("li.axi-suggestion") : null;
             if (!li || !list.contains(li)) return;
             e.preventDefault();
+            // new code: the read-only "Keyfield (<name>)" label of the edit / view mode row does nothing when clicked
+            if (e.target.closest(".axi-keyfield-label")) return;
             const idx = Number(li.dataset.vi);
             if (Number.isInteger(idx)) apply(idx);
         });
@@ -16752,7 +16805,11 @@ if (typeof document !== "undefined") {
      * @param {string} formToken - The typed form token (tokens[2]).
      * @returns {string}
      */
-    function getNoKeyFieldMessage(formToken) {
+    // old code
+    // function getNoKeyFieldMessage(formToken) {
+    // new code: options.noLink = true gives the message only, without the "Click here" link (edit / view of a form
+    // whose field list fn_axi_getstructs_obj returns empty)
+    function getNoKeyFieldMessage(formToken, options) {
         const formName = cleanCommandToken(formToken || "");
         const forForm = formName ? ` for '${formName}'` : "";
         // old code
@@ -16779,7 +16836,10 @@ if (typeof document !== "undefined") {
         const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         const transid = (formType === "t" || formType === "tstruct") ? (form.name || form.NAME || "") : "";
         const store = getNoKeyFieldMessage.studioTargets || (getNoKeyFieldMessage.studioTargets = new Map());
-        if (transid) store.set(message, transid);
+        // old code: if (transid) store.set(message, transid);
+        // new code: no link wanted: forget a link an earlier "configure keyfield" set for the same message text
+        if (options?.noLink) store.delete(message);
+        else if (transid) store.set(message, transid);
         return message;
     }
 
