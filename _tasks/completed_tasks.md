@@ -322,6 +322,8 @@ Tasks Planned for next release (23/11/2026):
 6. When Tstruct and Iview have same transid/caption,then selecting iview is displaying View,Create,Edit,Source options.
 Tstruct/iview name: Duplicate Name Tstruct vs Iview in pgbase114
 
+7. In Run Command Submit and New buttons were not listing. 
+
 
 
 

@@ -1699,9 +1699,10 @@ if (typeof document !== "undefined") {
                     if (u !== null) incoming.add(u);
                     if (u === null || !seen.has(u)) current.push(item);
                 });
-                // new code: fn_axi_getstructs_obj returns the field rows after all the records, so on a form with more
-                // records than one page they come with the last page, not page 1. They were dropped here, so the field
-                // (e.g. "Message ID (msgid) [field]") never showed. Add the ones the list does not hold yet.
+                // new code: fallback for servers still on the old fn_axi_getstructs_obj, which returned the field rows
+                // after all the records, so a form with many records got its fields only on the last page and they were
+                // dropped here (e.g. "Message ID (msgid) [field]" never showed). The current function (1510311) returns
+                // the fields first, with page 1, so this then adds nothing. Add the ones the list does not hold yet.
                 if (fieldItems.length > 0) {
                     const heldText = new Set(current.filter(isFieldItem).map(r => String(r.displaydata || "").toLowerCase()));
                     fieldItems.forEach(item => {
