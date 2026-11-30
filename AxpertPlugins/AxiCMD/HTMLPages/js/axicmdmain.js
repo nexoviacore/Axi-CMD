@@ -16867,27 +16867,10 @@ if (typeof document !== "undefined") {
         // return `${noKeyFieldMessageStart()}${forForm}. A key field must have a different value in every record. ` +
         //     `Open this form in the form designer and, in its first section, set one field to Auto Generate, or set Allow Duplicate to No on a visible field. ` +
         //     `Save the form, press Refresh in the palette, and try again.`;
-        // old code
-        // return `${noKeyFieldMessageStart()}${forForm}. ` +
-        //     `Open this Tstruct in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`;
+       
         // new code: wording agreed with the team; names the tstruct instead of "this Tstruct"
         const tstructRef = formName ? `'${formName}' tstruct` : "this tstruct";
-        // old code
-        // return `${noKeyFieldMessageStart()}${forForm}. ` +
-        //     `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`;
-        // old code
-        // // new code: marked as a palette message (see isSystemMessage)
-        // return axiStatusMsg(`${noKeyFieldMessageStart()}${forForm}. ` +
-        //     `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`);
-        // new code: same message; render() adds a "Click here" link after it that opens the form in the Developer Studio,
-        // for a user with build access when the form resolves to a tstruct (see getNoKeyFieldStudioTarget)
-        // old code
-        // const message = axiStatusMsg(`${noKeyFieldMessageStart()}${forForm}. ` +
-        //     `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`);
-        // new code: says only that no such field exists, without the Developer Studio instruction
-        // old code: const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate = false.`);
-        // new code: reads "Allow Duplicate set to false"
-        // old code: const message = axiStatusMsg(`No fields are available${forForm} with Autogenerate or Allow Duplicate set to false.`);
+       
         // new code: names the field kinds first, the tstruct in double quotes at the end
         const message = axiStatusMsg(`No Autogenerate fields or fields with Allow Duplicate set to false are available` +
             `${formName ? ` for "${formName}"` : ""}.`);
