@@ -481,7 +481,7 @@ if (typeof document !== "undefined") {
     // new code: button reads "Search with other fields"; a read-only "Keyfield (<name>)" label sits next to it (see withKeyfieldLabel)
     const otherFieldsOption = { displaydata: "Search with other fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by fields" };
     const keyFieldOption = { displaydata: "Search with key field value", name: "KEY_FIELD_ACTION", isEditViewModeButton: true, icon: "key", hint: "Back to the key field values" };
-    // new code: "<cmd>|<form>" (lower case) while "Search with fields" is on for that form, null otherwise
+    // new code: "<cmd>|<form>" (lower case) while "Search with other fields" is on for that form, null otherwise
     let editViewFieldSearchKey = null;
 
 
@@ -5205,7 +5205,7 @@ if (typeof document !== "undefined") {
         const isUnclosedString = lastTokenRaw && lastTokenRaw.startsWith('"') && (!lastTokenRaw.endsWith('"') || lastTokenRaw === '"');
         if (endsWithSpace && !isUnclosedString) rawTokens.push("");
 
-        // new code: back before the record word of "edit / view <form>": "Search with fields" ends
+        // new code: back before the record word of "edit / view <form>": "Search with other fields" ends
         if (rawTokens.length < 3) editViewFieldSearchKey = null;
 
         if (rawTokens.length === 0) {
@@ -5415,7 +5415,7 @@ if (typeof document !== "undefined") {
 
         const groupKey = cleanString(tokens[0]);
 
-        // new code: another command or form than the one "Search with fields" was picked for: back to key values
+        // new code: another command or form than the one "Search with other fields" was picked for: back to key values
         if (editViewFieldSearchKey && getEditViewModeKey(tokens) !== editViewFieldSearchKey) editViewFieldSearchKey = null;
 
         // Install <type> <directory> [version]: the directory and version lists come from the AxiGit API, not the ADS
@@ -6159,7 +6159,7 @@ if (typeof document !== "undefined") {
                     //     // old code: return ["No matching records found"];
                     //     return [axiStatusMsg("No matching records found")];
                     // }
-                    // new code: same messages, under the "Search with fields" button in edit / view key mode
+                    // new code: same messages, under the "Keyfield (<name>)" label and "Search with other fields" button in edit / view key mode
                     filteredObjects = withKeyButton([]);
                     if (cleanSearch.length < 3) {
                         return withKeyButton([axiStatusMsg("Type at least 3 characters to search records...")]);
@@ -6184,7 +6184,7 @@ if (typeof document !== "undefined") {
                 filteredObjects = [];
                 // old code: return ["No matching records found"];
                 // old code: return [axiStatusMsg("No matching records found")];
-                // new code: under the "Search with fields" button in edit / view key mode
+                // new code: under the "Keyfield (<name>)" label and "Search with other fields" button in edit / view key mode
                 filteredObjects = withKeyButton([]);
                 return withKeyButton([axiStatusMsg("No matching records found")]);
             }
@@ -6299,7 +6299,7 @@ if (typeof document !== "undefined") {
             //}
 
 
-            // new code: edit / view key mode: "Search with fields" goes on top, above Go / Pop-Up of view
+            // new code: edit / view key mode: "Keyfield (<name>)" label and "Search with other fields" go on top, above Go / Pop-Up of view
             if (editViewTarget) {
                 // old code
                 // resultList.unshift(otherFieldsOption);
@@ -6473,7 +6473,7 @@ if (typeof document !== "undefined") {
     }
 
     /**
-     * Key of "Search with fields": the command and the form as typed, in lower case.
+     * Key of "Search with other fields": the command and the form as typed, in lower case.
      * @param {string[]} tokens - Command tokens, command first (already swapped).
      * @returns {string} "<cmd>|<form>".
      */
@@ -7734,7 +7734,7 @@ if (typeof document !== "undefined") {
                 li.classList.add("axi-create-new-item");
                 li.textContent = displayText;
             } else if (typeof item === 'object' && item.isEditViewModeButton) {
-                // new code: "Search with fields" / "Search with key field value" of edit / view, drawn as a button
+                // new code: "Search with other fields" / "Keyfield (<name>)" of edit / view, drawn as a button
                 li.classList.add("axi-mode-button-item");
                 const btn = document.createElement("span");
                 btn.className = "axi-mode-button";
@@ -8038,7 +8038,7 @@ if (typeof document !== "undefined") {
 
         if (!selectedItem || isSystemMessage(selectedItem)) return;
 
-        // new code: "Search with fields" / "Search with key field value" of "edit / view <form>": switch the list, run nothing.
+        // new code: "Search with other fields" / "Keyfield (<name>)" of "edit / view <form>": switch the list, run nothing.
         // A word typed for the other list is dropped, the form and the command stay.
         if (typeof selectedItem === "object" && selectedItem.isEditViewModeButton) {
             // new code: the read-only Keyfield row above a picked field's values does nothing
