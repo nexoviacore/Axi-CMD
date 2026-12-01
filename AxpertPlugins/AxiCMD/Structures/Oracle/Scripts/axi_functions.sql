@@ -1060,6 +1060,8 @@ BEGIN
             ) WHERE rn = 1
         ) p ON a.name = p.formtransid
         WHERE (pmode = 'dev' OR b.visible = 'T')
+          -- SDK (dev mode) lists only forms Developer Studio can open: those in AxmMetaDataMaster (issue #347)
+          AND (NVL(pmode, 'x') <> 'dev' OR EXISTS (SELECT 1 FROM axmmetadatamaster m WHERE LOWER(m.structtype) = 'tstruct' AND m.structname = a.name))
           AND (
                 REGEXP_LIKE(',' || presponsiblity || ',', ',default,')
                 OR (ua.stype = 't' AND REGEXP_LIKE(',' || presponsiblity || ',', ',' || ua.rname || ','))
@@ -1077,6 +1079,8 @@ BEGIN
         LEFT JOIN axpages b ON b.pagetype = 'i' || a.name
         LEFT JOIN axuseraccess ua ON ua.sname = a.name     
         WHERE (LOWER(pmode) = 'dev' OR b.visible = 'T')
+          -- SDK (dev mode) lists only reports Developer Studio can open: those in AxmMetaDataMaster (issue #347)
+          AND (NVL(LOWER(pmode), 'x') <> 'dev' OR EXISTS (SELECT 1 FROM axmmetadatamaster m WHERE LOWER(m.structtype) = 'iview' AND m.structname = a.name))
           AND (
                 REGEXP_LIKE(',' || presponsiblity || ',', ',default,')
                 OR (ua.stype = 'i' AND REGEXP_LIKE(',' || presponsiblity || ',', ',' || ua.rname || ','))

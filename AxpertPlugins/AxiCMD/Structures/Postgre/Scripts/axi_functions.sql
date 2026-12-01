@@ -1079,6 +1079,8 @@ FROM (
 ) combined_permissions
 ORDER BY formtransid, ord ASC)p on a.name=p.formtransid
         WHERE (pmode = 'dev' OR b.visible = 'T')
+          -- SDK (dev mode) lists only forms Developer Studio can open: those in AxmMetaDataMaster (issue #347)
+          AND (pmode <> 'dev' OR EXISTS (SELECT 1 FROM axmmetadatamaster m WHERE lower(m.structtype) = 'tstruct' AND m.structname = a.name))
           AND (
                 'default' = ANY(string_to_array(presponsiblity,','))
                 OR (ua.stype = 't' AND ua.rname = ANY(string_to_array(presponsiblity,','))
@@ -1092,6 +1094,8 @@ iv as (SELECT DISTINCT
         left JOIN axpages b ON b.pagetype = 'i' || a.name
         LEFT JOIN axuseraccess ua ON ua.sname = a.name     
         WHERE (lower(pmode) = 'dev' OR b.visible = 'T')
+          -- SDK (dev mode) lists only reports Developer Studio can open: those in AxmMetaDataMaster (issue #347)
+          AND (lower(pmode) <> 'dev' OR EXISTS (SELECT 1 FROM axmmetadatamaster m WHERE lower(m.structtype) = 'iview' AND m.structname = a.name))
           AND (
                 'default' = ANY(string_to_array(presponsiblity,','))
                 OR (ua.stype = 'i' AND ua.rname = ANY(string_to_array(presponsiblity,','))

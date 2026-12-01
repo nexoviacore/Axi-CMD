@@ -7204,7 +7204,10 @@ if (typeof document !== "undefined") {
             const val = resolvedParams[lookupIndex];
             const lowerVal = val?.toLowerCase();
             const isVerb = ["view", "create", "edit", "run", "refresh", "sdk", "configure", "publish", "help", "save", "go", "pop", "version", "source"].includes(lowerVal);
-            if (!(tokenIndex === 1 && isVerb)) {
+            // old code
+            // if (!(tokenIndex === 1 && isVerb)) {
+            // new code: a verb borrowed from slot 0 is never a name (typed "SDK TStruct api plugin" opened the studio with "SDK", issue #347)
+            if (!(isVerb && (tokenIndex === 1 || lookupIndex !== tokenIndex))) {
                 return {
                     value: val,
                     type: resolvedParamType?.[lookupIndex] || ""
@@ -15295,6 +15298,8 @@ if (typeof document !== "undefined") {
 
             if (!found || !found.name) {
                 // console.error(`Source not found: ${rawName}`);
+                // new code: say why nothing opened
+                showToast("Invalid structure name: " + tokens.slice(2).map(cleanCommandToken).join(" "));
                 return;
             }
 
