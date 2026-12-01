@@ -1,4 +1,4 @@
-# AxiCMD – Release Notes (01 Dec 2026)
+# AxiCMD v1.3.0 – Release Notes (01 Dec 2026)
 
 ---
 
