@@ -2423,7 +2423,9 @@ if (typeof document !== "undefined") {
                     openPopOption(url);
                 } else {
                     setCommandRoutes(input.value.trim(), url);
-                    loadIframeFn(url);
+                    // old code: loadIframeFn(url);
+                    // new code: the report in the menu's URL format, so Back from a record opened in it works (issue #342)
+                    loadIframeFn(toShellIviewUrl(url));
                 }
                 return true;
             }
@@ -3042,12 +3044,31 @@ if (typeof document !== "undefined") {
             openPopOption(targetUrl)
         }
         else {
+            // old code
+            // let targetUrl = `../aspx/iview.aspx?ivname=${iViewName}`;
+            // setCommandRoutes(input.value.trim(), targetUrl);
+            // window.LoadIframe(targetUrl);
+            // new code: load the report in the menu's URL format (TKT-0881, issue #342)
             let targetUrl = `../aspx/iview.aspx?ivname=${iViewName}`;
             setCommandRoutes(input.value.trim(), targetUrl);
-            window.LoadIframe(targetUrl);
+            window.LoadIframe(toShellIviewUrl(targetUrl));
         }
 
 
+    }
+
+    /**
+     * Gives an iview URL the form the shell menu loads it in ("iview.aspx?ivname=..." instead of
+     * "../aspx/iview.aspx?ivname=..."); the shell page sits in /aspx/, so both open the same page.
+     * With the "../aspx/" form, a record opened from the report (e.g. a hyperlink in Actor listing) is followed in the
+     * shell's back history by the report again (Js/main-tstruct.js GenTstHtmlLocalStorage reports the frame's src), so
+     * Back stays on the form instead of returning to the report (TKT-0881, issue #342). Other URLs are returned unchanged.
+     * @param {string} url - URL about to be loaded into the shell frame with LoadIframe.
+     * @returns {string} The URL to load.
+     */
+    function toShellIviewUrl(url) {
+        const value = String(url || "");
+        return /^\.\.\/aspx\/iview\.aspx\?/i.test(value) ? value.replace(/^\.\.\/aspx\//i, "") : value;
     }
 
 
