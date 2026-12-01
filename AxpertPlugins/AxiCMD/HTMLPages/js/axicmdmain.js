@@ -16893,7 +16893,7 @@ if (typeof document !== "undefined") {
         // const message = axiStatusMsg(`No Autogenerate fields or fields with Allow Duplicate set to false are available` +
         //     `${formName ? ` for "${formName}"` : ""}.`);
 
-        const message = axiStatusMsg(`Non Duplicate fields are not available` +
+        const message = axiStatusMsg(`Keyfield is not Defined/Available to Edit the data` +
             ` for "${formName}"`);
         const form = formToken ? getTargetEntityObj(formToken, "edit") : null;
         const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
