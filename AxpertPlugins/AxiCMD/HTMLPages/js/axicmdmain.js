@@ -6540,18 +6540,15 @@ if (typeof document !== "undefined") {
     }
 
     /**
-     * The list after "edit <form>" and "view <form>". Both commands use this one helper so they cannot drift apart.
-     * - The form has a Key Field (keyfieldforedit "T"): its key values (the record rows). The caller pins
-     *   "Search with fields" on top and keeps paging and server search of the records as before.
-     * - "Search with fields" was picked, or the form has no Key Field: the form's fields (the field rows; the data
-     *   source limits them to non-duplicate fields), every row with isfield 't' (the key field too), without repeats. A form with a
-     *   Key Field gets "Search with key field value" on top to go back; a form without one gets no button.
-     * @param {string[]} tokens - Command tokens, command first (already swapped); tokens[2] is the word being typed.
-     * @param {object[]} dataList - Rows of axi_getstructsdata for the form (fields and records).
+     * Builds the list shown after "edit <form>" / "view <form>" (shared by both commands).
+     * - Key mode (form has a key field): the records, with "Search with other fields" pinned on top.
+     * - Field mode (no key field, or "Search with other fields" picked): the form's fields, without repeats.
+     * @param {string[]} tokens - Command-first tokens; tokens[2] is the word being typed.
+     * @param {object[]} dataList - axi_getstructsdata rows (fields and records).
      * @param {string} partialTyped - The word typed so far.
      * @param {boolean} loadFailed - True when the list could not be loaded.
-     * @returns {null|{fieldMode: false, records: object[]}|{fieldMode: true, items: Array}} null when the form is not
-     *   a known tstruct: the list is then built as before.
+     * @returns {null|{fieldMode: false, records: object[], modeButton: object}|{fieldMode: true, items: Array}}
+     *   null when the form is not a tstruct (the normal list is used).
      */
     function buildEditViewTargetList(tokens, dataList, partialTyped, loadFailed) {
         const cmd = cleanString(tokens[0] || "").toLowerCase();
@@ -6561,29 +6558,28 @@ if (typeof document !== "undefined") {
         if (!form || (stype !== "t" && stype !== "tstruct")) return null;
 
         // old code: const hasKeyField = form.keyfieldforedit === "T" || form.keyfieldforedit === true;
-        // new code: 'T' / 't' / true, whatever case the data source returns
+        // new code: accept 'T', 't' or true
         const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
         const rows = Array.isArray(dataList) ? dataList : [];
-        // new code: the key field's name, shown read-only as "Keyfield (<name>)" next to the mode button
+        // key field name for the "Keyfield (<name>)" label
         const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
+
+        // key mode: records only, plus the "Search with other fields" button
         if (hasKeyField && editViewFieldSearchKey !== getEditViewModeKey(tokens)) {
             // old code: return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)) };
-            // new code: also the "Search with other fields" button to pin, carrying the Keyfield label
             return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)), modeButton: withKeyfieldLabel(otherFieldsOption, keyfieldName) };
         }
 
+        // field mode: buttons pinned on top (key field button, and Go / Pop-Up for view)
         // old code: const pinned = hasKeyField ? [keyFieldOption] : [];
-        // new code: view keeps Go / Pop-Up (open the form's list) under the button, as it does in key mode
-        // old code
-        // const pinned = [...(hasKeyField ? [keyFieldOption] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
-        // new code: the Keyfield label stays visible after "Search with other fields" was picked
+        // old code: const pinned = [...(hasKeyField ? [keyFieldOption] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
         const pinned = [...(hasKeyField ? [withKeyfieldLabel(keyFieldOption, keyfieldName)] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
-        // the list could not be loaded: nothing to pick (the existing retry applies)
+        // load failed: buttons only (the existing retry applies)
         if (loadFailed) return { fieldMode: true, items: pinned };
 
-        // old code: the key field itself was left out of the field list
+        // every field row (key field included), repeats dropped
+        // old code: the key field was left out
         // const keyField = hasKeyField ? String(form.keyfield || "").trim().toLowerCase() : "";
-        // new code: every field row (isfield 't') is listed, the key field too; only repeated rows are dropped
         const seen = new Set();
         const fields = rows.filter(item => {
             if (!isEditViewFieldRow(item)) return false;
@@ -6596,16 +6592,15 @@ if (typeof document !== "undefined") {
             // return !(keyField && fnameMatch && fnameMatch[1].trim().toLowerCase() === keyField);
             return true;
         });
+
+        // no fields: a message (amber, no "Click here" link for a form without a key field)
         if (fields.length === 0) {
             // old code: return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [getNoKeyFieldMessage(tokens[1])] };
-            // new code: Go / Pop-Up of view stay above the message
-            // old code
-            // return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1])] };
-            // new code: no Key Field and an empty field list (fn_axi_getstructs_obj already filters the fields): the
-            // message only, without the "Click here" link
+            // old code: return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1])] };
             return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1], { noLink: true })] };
         }
 
+        // filter fields by the typed word
         const typed = String(partialTyped || "").trim().toLowerCase();
         const matches = typed ? fields.filter(item => String(item.displaydata).toLowerCase().includes(typed)) : fields;
         if (matches.length === 0) {
