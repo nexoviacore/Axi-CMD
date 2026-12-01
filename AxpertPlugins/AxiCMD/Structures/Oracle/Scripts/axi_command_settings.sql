@@ -1,4 +1,41 @@
 -- app-wide settings written by AxiCMD (e.g. category 'axicmd', type 'product', names 'accountname'/'reponame'/'gittoken'); username = who last changed it
+
+-- after import of the a__ax tstruct (which creates the table): the id column and its unique keys.
+-- Oracle has no UUID type, so id is a VARCHAR2(36) filled with a lower-case UUID text. Each step is skipped when it is
+-- already there, so a re-run changes nothing.
+<<
+DECLARE
+    v_exists NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_exists FROM user_tab_columns WHERE table_name = 'AXI_COMMAND_SETTINGS' AND column_name = 'ID';
+    IF v_exists = 0 THEN
+        EXECUTE IMMEDIATE q'[ALTER TABLE axi_command_settings ADD (id VARCHAR2(36) DEFAULT LOWER(REGEXP_REPLACE(RAWTOHEX(SYS_GUID()), '(.{8})(.{4})(.{4})(.{4})(.{12})', '\1-\2-\3-\4-\5')))]';
+    END IF;
+END;
+>>
+
+<<
+DECLARE
+    v_exists NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_exists FROM user_constraints WHERE constraint_name = 'UQ_AXI_COMMAND_SETTINGS';
+    IF v_exists = 0 THEN
+        EXECUTE IMMEDIATE q'[ALTER TABLE axi_command_settings ADD CONSTRAINT uq_axi_command_settings UNIQUE (propertycategory,propertytype,propertyname)]';
+    END IF;
+END;
+>>
+
+<<
+DECLARE
+    v_exists NUMBER;
+BEGIN
+    SELECT COUNT(*) INTO v_exists FROM user_constraints WHERE constraint_name = 'UQ_ID_UUID';
+    IF v_exists = 0 THEN
+        EXECUTE IMMEDIATE q'[ALTER TABLE axi_command_settings ADD CONSTRAINT uq_id_uuid UNIQUE (id)]';
+    END IF;
+END;
+>>
+
 <<
 INSERT INTO axi_command_settings
 (axi_command_settingsid, cancel, sourceid, mapname, username, modifiedon, createdby, createdon, wkid, app_level, app_desc, app_slevel, cancelremarks, wfroles, propertycategory, propertytype, propertyname, propertyvalue, id, dupchk)

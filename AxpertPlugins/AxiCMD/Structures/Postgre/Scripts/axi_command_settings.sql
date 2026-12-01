@@ -1,4 +1,29 @@
 -- app-wide settings written by AxiCMD (e.g. category 'axicmd', type 'product', names 'accountname'/'reponame'/'gittoken'); username = who last changed it
+
+-- after import of the a__ax tstruct (which creates the table): the id column and its unique keys.
+-- Each step is skipped when it is already there, so a re-run changes nothing.
+<<
+ALTER TABLE axi_command_settings ADD COLUMN IF NOT EXISTS id UUID DEFAULT gen_random_uuid()
+>>
+
+<<
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_axi_command_settings') THEN
+        ALTER TABLE axi_command_settings ADD CONSTRAINT uq_axi_command_settings UNIQUE (propertycategory,propertytype,propertyname);
+    END IF;
+END $$
+>>
+
+<<
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'uq_id_uuid') THEN
+        ALTER TABLE axi_command_settings ADD CONSTRAINT uq_id_uuid UNIQUE (id);
+    END IF;
+END $$
+>>
+
 <<
 INSERT INTO axi_command_settings
 (axi_command_settingsid, cancel, sourceid, mapname, username, modifiedon, createdby, createdon, wkid, app_level, app_desc, app_slevel, cancelremarks, wfroles, propertycategory, propertytype, propertyname, propertyvalue, id, dupchk)
