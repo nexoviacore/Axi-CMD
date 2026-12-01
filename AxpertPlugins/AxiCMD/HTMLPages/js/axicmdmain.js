@@ -6557,8 +6557,6 @@ if (typeof document !== "undefined") {
         const stype = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
         if (!form || (stype !== "t" && stype !== "tstruct")) return null;
 
-        // old code: const hasKeyField = form.keyfieldforedit === "T" || form.keyfieldforedit === true;
-        // new code: accept 'T', 't' or true
         const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
         const rows = Array.isArray(dataList) ? dataList : [];
         // key field name for the "Keyfield (<name>)" label
@@ -6566,20 +6564,17 @@ if (typeof document !== "undefined") {
 
         // key mode: records only, plus the "Search with other fields" button
         if (hasKeyField && editViewFieldSearchKey !== getEditViewModeKey(tokens)) {
-            // old code: return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)) };
             return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)), modeButton: withKeyfieldLabel(otherFieldsOption, keyfieldName) };
         }
 
         // field mode: buttons pinned on top (key field button, and Go / Pop-Up for view)
-        // old code: const pinned = hasKeyField ? [keyFieldOption] : [];
-        // old code: const pinned = [...(hasKeyField ? [keyFieldOption] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
-        const pinned = [...(hasKeyField ? [withKeyfieldLabel(keyFieldOption, keyfieldName)] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
+        const keyfieldButton = { ...keyFieldOption, displaydata: keyfieldName ? `Keyfield (${keyfieldName})` : "Keyfield" };
+        const pinned = [...(hasKeyField ? [keyfieldButton] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
         // load failed: buttons only (the existing retry applies)
         if (loadFailed) return { fieldMode: true, items: pinned };
 
-        // every field row (key field included), repeats dropped
-        // old code: the key field was left out
-        // const keyField = hasKeyField ? String(form.keyfield || "").trim().toLowerCase() : "";
+        // every field row except the key field, repeats dropped
+        const keyField = keyfieldName.toLowerCase();
         const seen = new Set();
         const fields = rows.filter(item => {
             if (!isEditViewFieldRow(item)) return false;
@@ -6587,16 +6582,12 @@ if (typeof document !== "undefined") {
             const textKey = text.toLowerCase();
             if (!textKey || seen.has(textKey)) return false;
             seen.add(textKey);
-            // old code
-            // const fnameMatch = /\(([^()]+)\)\s*\[field\]\s*$/i.exec(text);
-            // return !(keyField && fnameMatch && fnameMatch[1].trim().toLowerCase() === keyField);
-            return true;
+            const fnameMatch = /\(([^()]+)\)\s*\[field\]\s*$/i.exec(text);
+            return !(keyField && fnameMatch && fnameMatch[1].trim().toLowerCase() === keyField);
         });
 
         // no fields: a message (amber, no "Click here" link for a form without a key field)
         if (fields.length === 0) {
-            // old code: return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [getNoKeyFieldMessage(tokens[1])] };
-            // old code: return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1])] };
             return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1], { noLink: true })] };
         }
 
