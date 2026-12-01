@@ -467,6 +467,22 @@ if (typeof document !== "undefined") {
     const saveOption = AxiCmdConfig.SHORTCUT_OPTIONS.SAVE;
     const popOption = AxiCmdConfig.SHORTCUT_OPTIONS.POPUP;
     const sourceOption = AxiCmdConfig.SHORTCUT_OPTIONS.SOURCE;
+    // new code: buttons pinned at the top of the "edit / view <form>" list (see buildEditViewTargetList). Picking one
+    // switches the list between the Key Field values and the form's other fields; it does not run anything.
+    // old code
+    // const otherFieldsOption = { displaydata: "Search with fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search" };
+    // const keyFieldOption = { displaydata: "Search with key field value", name: "KEY_FIELD_ACTION", isEditViewModeButton: true, icon: "key" };
+    // new code: each button also carries a short hint, shown next to it
+    // old code
+    // const otherFieldsOption = { displaydata: "Search with fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by another field" };
+    // new code: hint reads "Find the record by fields"
+    // old code
+    // const otherFieldsOption = { displaydata: "Search with fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by fields" };
+    // new code: button reads "Search with other fields"; a read-only "Keyfield (<name>)" label sits next to it (see withKeyfieldLabel)
+    const otherFieldsOption = { displaydata: "Search with other fields", name: "OTHER_FIELDS_ACTION", isEditViewModeButton: true, icon: "manage_search", hint: "Find the record by fields" };
+    const keyFieldOption = { displaydata: "Search with key field value", name: "KEY_FIELD_ACTION", isEditViewModeButton: true, icon: "key", hint: "Back to the key field values" };
+    // new code: "<cmd>|<form>" (lower case) while "Search with other fields" is on for that form, null otherwise
+    let editViewFieldSearchKey = null;
 
 
 
@@ -3385,13 +3401,16 @@ if (typeof document !== "undefined") {
             const lastTokenClean = cleanString(lastTokenRaw);
 
             if (!text.endsWith(" ") && lastTokenClean.length > 0) {
-                const validItems = items.filter(i => !isSystemMessage(i) && !i.isExecutable);
+                // old code: const validItems = items.filter(i => !isSystemMessage(i) && !i.isExecutable);
+                // new code: the edit / view mode button is not a value either
+                const validItems = items.filter(i => !isSystemMessage(i) && !i.isExecutable && !i.isEditViewModeButton);
 
                 let indexToApply = -1;
 
                 if (validItems.length === 1 && lastTokenClean.length >= 2) {
                     indexToApply = items.findIndex(item => {
-                        if (isSystemMessage(item) || item.isExecutable) return false;
+                        // old code: if (isSystemMessage(item) || item.isExecutable) return false;
+                        if (isSystemMessage(item) || item.isExecutable || item.isEditViewModeButton) return false;
 
                         const itemStr = typeof item === "string" ? item : (item.displaydata || item.name);
 
@@ -3643,8 +3662,18 @@ if (typeof document !== "undefined") {
         if (matches.length === 1) return matches[0];
 
         // Structures sharing a caption: the internal name already picked wins over a type-only match (#289)
-        const pickedNames = Object.values(resolvedParams).filter(v => v).map(v => String(v).toLowerCase());
-        const pickedMatch = matches.find(d => pickedNames.includes((d.name || d.NAME || d.sqlname || "").toLowerCase()));
+        // old code
+        // const pickedNames = Object.values(resolvedParams).filter(v => v).map(v => String(v).toLowerCase());
+        // const pickedMatch = matches.find(d => pickedNames.includes((d.name || d.NAME || d.sqlname || "").toLowerCase()));
+        // new code: a form and a report can share caption AND internal name ("Duplicate Name Tstruct vs Iview" (dupTN)).
+        // Matching the picked name alone returned the form for the picked report, so it listed Create / Edit. The type
+        // picked with the name tells them apart.
+        const pickedMatch = matches.find(d => {
+            const n = (d.name || d.NAME || d.sqlname || "").toLowerCase();
+            return Object.keys(resolvedParams).some(k => resolvedParams[k]
+                && String(resolvedParams[k]).toLowerCase() === n
+                && (!resolvedParamType[k] || areTypesMatching(d.stype || d.STYPE, resolvedParamType[k])));
+        });
         if (pickedMatch) return pickedMatch;
 
         let matched = null;
@@ -5176,6 +5205,9 @@ if (typeof document !== "undefined") {
         const isUnclosedString = lastTokenRaw && lastTokenRaw.startsWith('"') && (!lastTokenRaw.endsWith('"') || lastTokenRaw === '"');
         if (endsWithSpace && !isUnclosedString) rawTokens.push("");
 
+        // new code: back before the record word of "edit / view <form>": "Search with other fields" ends
+        if (rawTokens.length < 3) editViewFieldSearchKey = null;
+
         if (rawTokens.length === 0) {
             hintDiv.textContent = "";
             // The structure list under the commands is paged: scrolling to its end loads the next page
@@ -5382,6 +5414,9 @@ if (typeof document !== "undefined") {
         }
 
         const groupKey = cleanString(tokens[0]);
+
+        // new code: another command or form than the one "Search with other fields" was picked for: back to key values
+        if (editViewFieldSearchKey && getEditViewModeKey(tokens) !== editViewFieldSearchKey) editViewFieldSearchKey = null;
 
         // Install <type> <directory> [version]: the directory and version lists come from the AxiGit API, not the ADS
         if (groupKey.toLowerCase() === "install" && getCommandConfig("install") && getInstallWords(inputText).length >= 3) {
@@ -5827,6 +5862,11 @@ if (typeof document !== "undefined") {
             else if (realSource.toLowerCase() === "axi_structlist") {
                 paramValue = processExtraParams(tokens, commandConfig);
             }
+            // new code: configure keyfield <form>: axi_primaryfieldlist now runs fn_axi_getstructs_obj, so it takes the
+            // same 10 params as axi_getstructsdata instead of the transid alone
+            else if (realSource.toLowerCase() === "axi_primaryfieldlist") {
+                paramValue = buildPrimaryFieldListParams(tokens, commandConfig, paramValue);
+            }
 
             else if (realSource.toLowerCase() === "axi_structmetalist") {
                 paramValue = processExtraParams(tokens, commandConfig);
@@ -5984,6 +6024,31 @@ if (typeof document !== "undefined") {
                 }
                 : null;
 
+            // new code: "edit / view <form> <record>": a form with a Key Field lists its key values (with "Search with
+            // other fields" on top), otherwise the form's fields. One helper for both commands, see buildEditViewTargetList.
+            const editViewTarget = (apiSourceName === "axi_getstructsdata" && tokens.length === 3)
+                ? buildEditViewTargetList(tokens, dataList, partialTyped, failedFetches.has(sourceKey))
+                : null;
+            if (editViewTarget && editViewTarget.fieldMode) {
+                // the field list is never paged or searched on the server
+                activePagedContext = null;
+                clearTimeout(dynamicSearchDebounceTimer);
+                dynamicSearchPending = false;
+                filteredObjects = editViewTarget.items;
+                return editViewTarget.items;
+            }
+            if (editViewTarget) dataList = editViewTarget.records;
+            // new code: in key mode the button stays on top of the "no match" messages (paging / searching ones excluded)
+            // old code: const withKeyButton = msgs => (editViewTarget ? [otherFieldsOption, ...msgs] : msgs);
+            // new code: the button with the Keyfield label (editViewTarget.modeButton)
+            // old code: const withKeyButton = msgs => (editViewTarget ? [editViewTarget.modeButton || otherFieldsOption, ...msgs] : msgs);
+            // new code: after a field was picked, the read-only Keyfield row stays on top of its values and messages
+            const editViewValueLabel = (!editViewTarget && apiSourceName === "axi_getstructsdata" && tokens.length === 4)
+                ? getEditViewKeyfieldLabelRow(tokens)
+                : null;
+            const withKeyButton = msgs => (editViewTarget ? [editViewTarget.modeButton || otherFieldsOption, ...msgs]
+                : (editViewValueLabel ? [editViewValueLabel, ...msgs] : msgs));
+
             if (isDynamicSource) {
                 if (cleanSearch.length >= 3) {
                     const searchKey = `${sourceKey}_q_${cleanSearch}`;
@@ -6048,6 +6113,9 @@ if (typeof document !== "undefined") {
                 }
             }
 
+            // new code: a search result list holds the field rows too; key mode lists the key values only
+            if (editViewTarget) dataList = dataList.filter(item => !isEditViewFieldRow(item));
+
             const currentAccessPerms = getAccessPermissions();
             if (groupKey.toLowerCase() === "sdk" && currentAccessPerms?.buildAccess && tokens.length >= 2) {
                 const targetToken = cleanCommandToken(tokens[1])?.toLowerCase().trim();
@@ -6059,9 +6127,16 @@ if (typeof document !== "undefined") {
             // new code: configure keyfield <form>: the form has no field that can be its key field (axi_primaryfieldlist
             // lists only first-section fields that are auto-generated, or visible with Allow Duplicate off), so explain
             // how to add one instead of showing an empty list
+            // new code: fn_axi_getstructs_obj returns the form's records (isfield 'f') along with its fields; configure
+            // keyfield offers the fields only
+            if (apiSourceName === "axi_primaryfieldlist") {
+                dataList = dataList.filter(item => String(item?.isfield ?? item?.ISFIELD ?? "").toLowerCase() === "t");
+            }
             if (apiSourceName === "axi_primaryfieldlist" && dataList.length === 0) {
                 filteredObjects = [];
-                return [getNoKeyFieldMessage(tokens[2])];
+                // old code: return [getNoKeyFieldMessage(tokens[2])];
+                // new code: the message only, without the "Click here" link (same as edit / view)
+                return [getNoKeyFieldMessage(tokens[2], { noLink: true })];
             }
 
             let filtered = dataList.filter(item => {
@@ -6076,12 +6151,20 @@ if (typeof document !== "undefined") {
             if (dataList.length > 0 && filtered.length === 0) {
                 if (isDynamicSource) {
                     filteredObjects = [];
+                    // old code
+                    // if (cleanSearch.length < 3) {
+                    //     // old code: return ["Type at least 3 characters to search records..."];
+                    //     return [axiStatusMsg("Type at least 3 characters to search records...")];
+                    // } else {
+                    //     // old code: return ["No matching records found"];
+                    //     return [axiStatusMsg("No matching records found")];
+                    // }
+                    // new code: same messages, under the "Keyfield (<name>)" label and "Search with other fields" button in edit / view key mode
+                    filteredObjects = withKeyButton([]);
                     if (cleanSearch.length < 3) {
-                        // old code: return ["Type at least 3 characters to search records..."];
-                        return [axiStatusMsg("Type at least 3 characters to search records...")];
+                        return withKeyButton([axiStatusMsg("Type at least 3 characters to search records...")]);
                     } else {
-                        // old code: return ["No matching records found"];
-                        return [axiStatusMsg("No matching records found")];
+                        return withKeyButton([axiStatusMsg("No matching records found")]);
                     }
                 }
 
@@ -6100,7 +6183,10 @@ if (typeof document !== "undefined") {
             } else if (isDynamicSource && filtered.length === 0 && cleanSearch.length >= 3) {
                 filteredObjects = [];
                 // old code: return ["No matching records found"];
-                return [axiStatusMsg("No matching records found")];
+                // old code: return [axiStatusMsg("No matching records found")];
+                // new code: under the "Keyfield (<name>)" label and "Search with other fields" button in edit / view key mode
+                filteredObjects = withKeyButton([]);
+                return withKeyButton([axiStatusMsg("No matching records found")]);
             }
 
 
@@ -6212,6 +6298,21 @@ if (typeof document !== "undefined") {
             //    filteredObjects.unshift(goOption);
             //}
 
+
+            // new code: edit / view key mode: "Keyfield (<name>)" label and "Search with other fields" go on top, above Go / Pop-Up of view
+            if (editViewTarget) {
+                // old code
+                // resultList.unshift(otherFieldsOption);
+                // filteredObjects.unshift(otherFieldsOption);
+                // new code: the button with the Keyfield label
+                const modeButton = editViewTarget.modeButton || otherFieldsOption;
+                resultList.unshift(modeButton);
+                filteredObjects.unshift(modeButton);
+            } else if (editViewValueLabel) {
+                // new code: values of a picked field: the read-only Keyfield row on top
+                resultList.unshift(editViewValueLabel);
+                filteredObjects.unshift(editViewValueLabel);
+            }
 
             ///added this for sinlge fieldname and fieldvalue(T)
             if (groupKey.toLowerCase() === "edit" && tokens.length > 4) {
@@ -6333,6 +6434,170 @@ if (typeof document !== "undefined") {
             (r.caption && `${String(r.caption).trim()} (${String(r.name).trim()})`.toLowerCase() === typedNoBadge)
         );
         return hits.length === 1 ? hits[0] : undefined;
+    }
+
+    /**
+     * Params of axi_primaryfieldlist for "configure keyfield <form>". The data source runs fn_axi_getstructs_obj, so it
+     * takes the same 10 params as axi_getstructsdata (cmd, user, role, transid, selectedfield, dimension, permission,
+     * keyfield, primarytable, globalvars), read from the form's row in the structure list. No field is picked ("0")
+     * and no view filter is sent ("NA"); empty values are sent as "NA" like processParamforEditndView does.
+     * @param {string[]} tokens - Command tokens; tokens[2] is the form as typed.
+     * @param {object} commandConfig - Command configuration.
+     * @param {string} transid - The form's resolved transid.
+     * @returns {string} Params joined by "$#$", or "" while the form's row is not loaded yet.
+     */
+    function buildPrimaryFieldListParams(tokens, commandConfig, transid) {
+        if (!transid || !commandConfig) return "";
+        const typed = cleanString(tokens[2] || "");
+        let row;
+        for (const key in axDatasourceObj) {
+            if (!key.startsWith("axi_structmetalist") || !Array.isArray(axDatasourceObj[key])) continue;
+            row = findStructRow(axDatasourceObj[key], transid, "t", typed);
+            if (row) break;
+        }
+        if (!row) return "";
+        const values = [commandConfig.commandGroup, mainUserName, AxUserRoles, row.name || transid, "0",
+            row.dimension, row.permission, row.keyfield, row.primarytable, "NA"];
+        return values.map(v => (v === null || v === undefined || String(v).trim() === "") ? "NA" : v).join("$#$");
+    }
+
+    /**
+     * Tells whether a row of axi_getstructsdata is a field row ("Caption (fname) [field]", isfield 't') and not a record.
+     * @param {object} item - A row of the list.
+     * @returns {boolean} True for a field row.
+     */
+    function isEditViewFieldRow(item) {
+        // old code: return String(item?.isfield ?? item?.ISFIELD ?? "").toLowerCase() === "t";
+        // new code: isfield can also come back as true / "true" (as handleEditData already allows)
+        return ["t", "true"].includes(String(item?.isfield ?? item?.ISFIELD ?? "").toLowerCase());
+    }
+
+    /**
+     * Key of "Search with other fields": the command and the form as typed, in lower case.
+     * @param {string[]} tokens - Command tokens, command first (already swapped).
+     * @returns {string} "<cmd>|<form>".
+     */
+    function getEditViewModeKey(tokens) {
+        return `${cleanString(tokens[0] || "").toLowerCase()}|${cleanString(tokens[1] || "").toLowerCase()}`;
+    }
+
+    /**
+     * A copy of an edit / view mode button that also shows the read-only "Keyfield (<name>)" label in its row.
+     * @param {object} option - otherFieldsOption or keyFieldOption.
+     * @param {string} keyfieldName - The form's key field; empty gives the button unchanged (no label).
+     * @returns {object} The button item.
+     */
+    function withKeyfieldLabel(option, keyfieldName) {
+        return keyfieldName ? { ...option, keyfieldLabel: `Keyfield (${keyfieldName})` } : option;
+    }
+
+    /**
+     * Read-only "Keyfield (<name>)" row pinned above the values of a picked field ("edit / view <form> <field> ..."),
+     * so the label stays visible after a field was chosen. It is drawn like the mode button row but without a button,
+     * and picking it does nothing (see apply).
+     * @param {string[]} tokens - Command tokens, command first (already swapped); tokens[2] is the picked field.
+     * @returns {object|null} The row, or null when tokens[2] is not one of the form's fields. Forms with and without a
+     *   Key Field get the same row ("Selected field (<fname>)" plus "Search with other fields").
+     */
+    function getEditViewKeyfieldLabelRow(tokens) {
+        const cmd = cleanString(tokens[0] || "").toLowerCase();
+        if (cmd !== "edit" && cmd !== "view") return null;
+        const form = getTargetEntityObj(tokens[1], cmd);
+        const stype = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
+        if (!form || (stype !== "t" && stype !== "tstruct")) return null;
+        // old code: only forms with a Key Field got this row
+        // const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
+        // const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
+        // if (!keyfieldName) return null;
+        // new code: a form without a Key Field also shows the picked field and "Search with other fields" (back to its
+        // field list, which for such a form is shown directly with no button)
+        const field = getMatchedField(cleanCommandToken(tokens[2] || ""), form.name || form.NAME);
+        if (!field || !isEditViewFieldRow(field)) return null;
+        // old code
+        // const label = `Keyfield (${keyfieldName})`;
+        // return { displaydata: label, name: "KEYFIELD_LABEL", isEditViewModeButton: true, keyfieldLabelOnly: true, keyfieldLabel: label };
+        // new code: the picked field replaces the Keyfield label ("Selected field (<fname>)"), and "Search with other
+        // fields" stays clickable to pick another field (apply drops the field and value typed after the form)
+        const fnameMatch = /\(([^()]+)\)\s*\[field\]\s*$/i.exec(String(field.displaydata || ""));
+        // old code
+        // const fieldName = String((fnameMatch && fnameMatch[1]) || field.name || field.caption || cleanCommandToken(tokens[2] || "")).trim();
+        // return {
+        //     ...otherFieldsOption,
+        //     fromFieldValues: true,
+        //     ...(fieldName ? { keyfieldLabel: `Selected field (${fieldName})`, keyfieldLabelIcon: "filter_alt" } : {})
+        // };
+        // new code: "Selected Field: <caption>(<fname>)"; a missing caption gives "Selected Field: <fname>" (no empty
+        // brackets), a missing fname gives "Selected Field: <caption>", neither gives the button alone
+        const captionMatch = /^(.*?)\s*\([^()]+\)\s*\[field\]\s*$/i.exec(String(field.displaydata || ""));
+        const fieldCaption = String(field.caption || (captionMatch && captionMatch[1]) || "").trim();
+        const fieldName = String((fnameMatch && fnameMatch[1]) || field.name || (fieldCaption ? "" : cleanCommandToken(tokens[2] || ""))).trim();
+        const selectedText = (fieldCaption && fieldName) ? `${fieldCaption}(${fieldName})` : (fieldName || fieldCaption);
+        return {
+            ...otherFieldsOption,
+            fromFieldValues: true,
+            ...(selectedText ? { keyfieldLabel: `Selected Field: ${selectedText}`, keyfieldLabelIcon: "filter_alt" } : {})
+        };
+    }
+
+    /**
+     * Builds the list shown after "edit <form>" / "view <form>" (shared by both commands).
+     * - Key mode (form has a key field): the records, with "Search with other fields" pinned on top.
+     * - Field mode (no key field, or "Search with other fields" picked): the form's fields, without repeats.
+     * @param {string[]} tokens - Command-first tokens; tokens[2] is the word being typed.
+     * @param {object[]} dataList - axi_getstructsdata rows (fields and records).
+     * @param {string} partialTyped - The word typed so far.
+     * @param {boolean} loadFailed - True when the list could not be loaded.
+     * @returns {null|{fieldMode: false, records: object[], modeButton: object}|{fieldMode: true, items: Array}}
+     *   null when the form is not a tstruct (the normal list is used).
+     */
+    function buildEditViewTargetList(tokens, dataList, partialTyped, loadFailed) {
+        const cmd = cleanString(tokens[0] || "").toLowerCase();
+        if (cmd !== "edit" && cmd !== "view") return null;
+        const form = getTargetEntityObj(tokens[1], cmd);
+        const stype = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
+        if (!form || (stype !== "t" && stype !== "tstruct")) return null;
+
+        const hasKeyField = ["t", "true"].includes(String(form.keyfieldforedit ?? form.KEYFIELDFOREDIT ?? "").toLowerCase());
+        const rows = Array.isArray(dataList) ? dataList : [];
+        // key field name for the "Keyfield (<name>)" label
+        const keyfieldName = hasKeyField ? String(form.keyfield ?? form.KEYFIELD ?? "").trim() : "";
+
+        // key mode: records only, plus the "Search with other fields" button
+        if (hasKeyField && editViewFieldSearchKey !== getEditViewModeKey(tokens)) {
+            return { fieldMode: false, records: rows.filter(item => !isEditViewFieldRow(item)), modeButton: withKeyfieldLabel(otherFieldsOption, keyfieldName) };
+        }
+
+        // field mode: buttons pinned on top (key field button, and Go / Pop-Up for view)
+        const keyfieldButton = { ...keyFieldOption, displaydata: keyfieldName ? `Keyfield (${keyfieldName})` : "Keyfield" };
+        const pinned = [...(hasKeyField ? [keyfieldButton] : []), ...(cmd === "view" ? [goOption, popOption] : [])];
+        // load failed: buttons only (the existing retry applies)
+        if (loadFailed) return { fieldMode: true, items: pinned };
+
+        // every field row except the key field, repeats dropped
+        const keyField = keyfieldName.toLowerCase();
+        const seen = new Set();
+        const fields = rows.filter(item => {
+            if (!isEditViewFieldRow(item)) return false;
+            const text = String(item.displaydata || "").trim();
+            const textKey = text.toLowerCase();
+            if (!textKey || seen.has(textKey)) return false;
+            seen.add(textKey);
+            const fnameMatch = /\(([^()]+)\)\s*\[field\]\s*$/i.exec(text);
+            return !(keyField && fnameMatch && fnameMatch[1].trim().toLowerCase() === keyField);
+        });
+
+        // no fields: a message (amber, no "Click here" link for a form without a key field)
+        if (fields.length === 0) {
+            return { fieldMode: true, items: hasKeyField ? [...pinned, axiStatusMsg("No other searchable fields")] : [...pinned, getNoKeyFieldMessage(tokens[1], { noLink: true })] };
+        }
+
+        // filter fields by the typed word
+        const typed = String(partialTyped || "").trim().toLowerCase();
+        const matches = typed ? fields.filter(item => String(item.displaydata).toLowerCase().includes(typed)) : fields;
+        if (matches.length === 0) {
+            return { fieldMode: true, items: [...pinned, axiStatusMsg("Select a field to search by")] };
+        }
+        return { fieldMode: true, items: [...pinned, ...matches] };
     }
 
     function processParamforEditndView(tokens, commandConfig, paramValue, position) {
@@ -6512,13 +6777,22 @@ if (typeof document !== "undefined") {
                 value = struct_row?.primarytable || "";
             }
             else if (param === ":globalvars") {
-                // Dimension part stays "NA" (as before). For "view" / "edit" the session variables that the form's
-                // <transid>_filter application variable may use (e.g. :branch) follow the marker, see buildFilterVarsString.
+                // old code
+                // // Dimension part stays "NA" (as before). For "view" / "edit" the session variables that the form's
+                // // <transid>_filter application variable may use (e.g. :branch) follow the marker, see buildFilterVarsString.
+                // value = "NA";
+                // const cmdForVars = String(commandConfig.commandGroup || "").toLowerCase();
+                // if (cmdForVars === "view" || cmdForVars === "edit") {
+                //     const filterVars = buildFilterVarsString(allGloblVars);
+                //     if (filterVars) value = "NA" + FILTER_VARS_MARK + filterVars;
+                // }
+                // new code: for "view" / "edit" param10 carries the form's <transid>_filter with its placeholders
+                // filled in from globalvars (fn_axi_getstructs_obj adds it to the WHERE clause as it is); "NA" otherwise.
                 value = "NA";
                 const cmdForVars = String(commandConfig.commandGroup || "").toLowerCase();
                 if (cmdForVars === "view" || cmdForVars === "edit") {
-                    const filterVars = buildFilterVarsString(allGloblVars);
-                    if (filterVars) value = "NA" + FILTER_VARS_MARK + filterVars;
+                    const transidFilter = buildTransidFilter(struct_row?.name);
+                    if (transidFilter) value = transidFilter;
                 }
             }
 
@@ -6574,6 +6848,65 @@ if (typeof document !== "undefined") {
             if (plainValue.test(value)) pairs.push(name.toLowerCase() + "=" + value);
         });
         return pairs.join("~~");
+    }
+
+    /**
+     * Builds the view/edit filter of a form for param10 of axi_getstructsdata: reads the "<transid>_filter" globalvar
+     * (e.g. "and transid1.createdby = :username") and replaces every :name placeholder with the quoted value of the
+     * globalvar "name" (single quotes doubled). Names are matched without case (Oracle returns them in upper case).
+     * Text inside '...' literals and "::" casts is left alone. The value is sent as stored (no "and" is added).
+     * @param {string} transid - Transid of the form.
+     * @returns {string} The filter, or "" when there is no filter, it is empty, or a placeholder has no globalvar
+     *                   (then the filter is skipped).
+     */
+    function buildTransidFilter(transid) {
+        if (!transid || !allGloblVars || !Array.isArray(allGloblVars.globalVars)) return "";
+        const readVar = name => {
+            const lower = String(name).toLowerCase();
+            for (const o of allGloblVars.globalVars) {
+                if (!o || typeof o !== "object") continue;
+                const k = Object.keys(o).find(n => n.toLowerCase() === lower);
+                if (k !== undefined) return o[k];
+            }
+            return undefined;
+        };
+        const raw = readVar(transid + "_filter");
+        const filter = (raw === null || raw === undefined) ? "" : String(raw);
+        if (!filter.trim()) return "";
+
+        let out = "";
+        let i = 0;
+        while (i < filter.length) {
+            const ch = filter[i];
+            if (ch === "'") {
+                // copy a quoted literal as it is ('' inside it is an escaped quote)
+                let j = i + 1;
+                while (j < filter.length) {
+                    if (filter[j] === "'") {
+                        if (filter[j + 1] === "'") { j += 2; continue; }
+                        break;
+                    }
+                    j++;
+                }
+                out += filter.slice(i, j + 1);
+                i = j + 1;
+                continue;
+            }
+            if (ch === ":") {
+                if (filter[i + 1] === ":") { out += "::"; i += 2; continue; } // cast, e.g. x::text
+                const m = /^:([A-Za-z_][A-Za-z0-9_]*)/.exec(filter.slice(i));
+                if (m && !/[A-Za-z0-9_]/.test(filter[i - 1] || "")) {
+                    const v = readVar(m[1]);
+                    if (v === null || v === undefined) return ""; // no globalvar for this placeholder: skip the filter
+                    out += "'" + String(v).replace(/'/g, "''") + "'";
+                    i += m[0].length;
+                    continue;
+                }
+            }
+            out += ch;
+            i++;
+        }
+        return out;
     }
 
     /**
@@ -6865,7 +7198,10 @@ if (typeof document !== "undefined") {
                 if (badgeMatch) {
                     const badgeStr = badgeMatch[1].toLowerCase().trim();
                     if (["form", "tstruct", "t"].includes(badgeStr)) preferredType = "t";
-                    else if (["iview", "i"].includes(badgeStr)) preferredType = "i";
+                    // old code
+                    // else if (["iview", "i"].includes(badgeStr)) preferredType = "i";
+                    // new code: the suggestion list shows reports with the badge [report]
+                    else if (["report", "iview", "i"].includes(badgeStr)) preferredType = "i";
                     else if (["ads", "a", "v"].includes(badgeStr)) preferredType = "ads";
                     else if (["page", "p"].includes(badgeStr)) preferredType = "p";
                 }
@@ -6990,6 +7326,10 @@ if (typeof document !== "undefined") {
             else if (realSource.toLowerCase() === "axi_structlist") {
                 paramValue = processExtraParams(currentTokens, commandConfig);
             }
+            // new code: configure keyfield <form> <field>: same 10 params as the suggestion list (see buildPrimaryFieldListParams)
+            else if (realSource.toLowerCase() === "axi_primaryfieldlist") {
+                paramValue = buildPrimaryFieldListParams(currentTokens, commandConfig, paramValue);
+            }
 
             else if (realSource.toLowerCase() === "axi_structmetalist") {
                 paramValue = processExtraParams(currentTokens, commandConfig);
@@ -7049,6 +7389,11 @@ if (typeof document !== "undefined") {
                         }
                     }
                 }
+            }
+            // new code: configure keyfield: only the field rows of axi_primaryfieldlist are key field candidates, a record
+            // value typed in their place must not resolve to a record row
+            if (cachedList && apiName.toLowerCase() === "axi_primaryfieldlist") {
+                cachedList = cachedList.filter(item => String(item?.isfield ?? item?.ISFIELD ?? "").toLowerCase() === "t");
             }
             if (cachedList) {
                 // Find matching items
@@ -7262,6 +7607,13 @@ if (typeof document !== "undefined") {
                 activeIndex = 0;
             }
 
+            // new code: the edit / view mode button is never highlighted by default, so Enter does not switch the list
+            // by accident; the first row under it is (unless that is a message). Arrow keys still reach the button.
+            if (validItems[activeIndex]?.isEditViewModeButton && validItems.length > activeIndex + 1
+                && !isSystemMessage(validItems[activeIndex + 1])) {
+                activeIndex++;
+            }
+
             // new code: same input as the last render (only background data changed): stay on the row the user moved to
             if (keptActiveKey !== null) {
                 const keptIndex = validItems.findIndex(item => suggestionKeyOf(item) === keptActiveKey);
@@ -7359,9 +7711,76 @@ if (typeof document !== "undefined") {
                 li.style.color = "#6c757d";
                 li.style.fontStyle = "italic";
                 setStatusText(li, displayText);
+                // new code: the no Autogenerate / Allow Duplicate fields message stands out in its own colour
+                if (isNoKeyFieldMessage(text)) li.classList.add("axi-no-keyfield-message");
+                // new code: "No key field available ...": a "Click here" link that opens the form in the Developer Studio
+                const studioTransid = getNoKeyFieldStudioTarget(text);
+                if (studioTransid) {
+                    const link = document.createElement("a");
+                    link.href = "#";
+                    link.className = "axi-msg-link";
+                    link.textContent = "Click here";
+                    link.title = `Open ${studioTransid} in the Developer Studio`;
+                    // its own mousedown, so the list's handler (which would try to apply the message row) never sees it
+                    link.addEventListener("mousedown", ev => {
+                        ev.preventDefault();
+                        ev.stopPropagation();
+                        safeOpenDeveloperStudio("tstreact", studioTransid, true);
+                    });
+                    link.addEventListener("click", ev => ev.preventDefault());
+                    li.append(" ", link, " to open it.");
+                }
             } else if (isCreateNewItem) {
                 li.classList.add("axi-create-new-item");
                 li.textContent = displayText;
+            } else if (typeof item === 'object' && item.isEditViewModeButton) {
+                // new code: "Search with other fields" / "Keyfield (<name>)" of edit / view, drawn as a button
+                li.classList.add("axi-mode-button-item");
+                const btn = document.createElement("span");
+                btn.className = "axi-mode-button";
+                const icon = document.createElement("span");
+                icon.className = "material-icons material-icons-style";
+                icon.textContent = item.icon || "search";
+                const label = document.createElement("span");
+                label.textContent = item.displaydata;
+                btn.append(icon, label);
+                // new code: read-only "Keyfield (<name>)" before the button: no handler, no tabindex, not a pointer
+                // (the list's mousedown handler skips it, see setupEventListeners)
+                if (item.keyfieldLabel) {
+                    const keyLabel = document.createElement("span");
+                    keyLabel.className = "axi-keyfield-label";
+                    keyLabel.setAttribute("aria-disabled", "true");
+                    const keyIcon = document.createElement("span");
+                    keyIcon.className = "material-icons material-icons-style";
+                    keyIcon.setAttribute("aria-hidden", "true");
+                    // old code: keyIcon.textContent = "key";
+                    // new code: "Selected field (<name>)" carries its own icon
+                    keyIcon.textContent = item.keyfieldLabelIcon || "key";
+                    const keyText = document.createElement("span");
+                    keyText.textContent = item.keyfieldLabel;
+                    keyLabel.append(keyIcon, keyText);
+                    li.appendChild(keyLabel);
+                }
+                // new code: the label-only row above the values of a picked field has no button, hint or Enter key
+                if (item.keyfieldLabelOnly) {
+                    li.classList.add("axi-keyfield-label-row");
+                } else {
+                    li.appendChild(btn);
+                    // new code: what the button does, and the Enter key while it is the keyboard selection
+                    // old code
+                    // if (item.hint) {
+                    //     const hint = document.createElement("span");
+                    //     hint.className = "axi-mode-button-hint";
+                    //     hint.textContent = item.hint;
+                    //     li.appendChild(hint);
+                    // }
+                    // new code: the hint is the button's tooltip instead of text next to it
+                    if (item.hint) btn.title = item.hint;
+                    const kbd = document.createElement("kbd");
+                    kbd.className = "axi-mode-button-kbd";
+                    kbd.textContent = "Enter";
+                    li.appendChild(kbd);
+                }
             } else if (typeof item === 'object' && item.isExecutable) {
                 li.style.fontWeight = "bold";
                 li.style.color = "#22c55e";
@@ -7619,6 +8038,34 @@ if (typeof document !== "undefined") {
 
         if (!selectedItem || isSystemMessage(selectedItem)) return;
 
+        // new code: "Search with other fields" / "Keyfield (<name>)" of "edit / view <form>": switch the list, run nothing.
+        // A word typed for the other list is dropped, the form and the command stay.
+        if (typeof selectedItem === "object" && selectedItem.isEditViewModeButton) {
+            // new code: the read-only Keyfield row above a picked field's values does nothing
+            if (selectedItem.keyfieldLabelOnly) {
+                input.focus();
+                return;
+            }
+            const modeText = input.value;
+            const modeRawTokens = getTokens(modeText, false);
+            const modeTokens = [...modeRawTokens];
+            if (modeTokens.length >= 2 && isTargetEntity(cleanString(modeTokens[0]).toLowerCase())
+                && isValidActionForTarget(cleanString(modeTokens[0]).toLowerCase(), cleanString(modeTokens[1]).toLowerCase())) {
+                [modeTokens[0], modeTokens[1]] = [modeTokens[1], modeTokens[0]];
+            }
+            editViewFieldSearchKey = selectedItem.name === otherFieldsOption.name ? getEditViewModeKey(modeTokens) : null;
+            // new code: "Search with other fields" above a picked field's values: back to the field list, so the field
+            // and any value typed after it are dropped (form and command stay)
+            if (selectedItem.fromFieldValues && modeRawTokens.length >= 3) {
+                input.value = modeRawTokens.slice(0, 2).join(" ") + " ";
+            } else if (!modeText.endsWith(" ") && modeRawTokens.length >= 3) {
+                input.value = modeRawTokens.slice(0, -1).join(" ") + " ";
+            }
+            input.focus();
+            handleInput();
+            return;
+        }
+
 
         const currentInput = input.value;
         let tokens = getTokens(currentInput, false);
@@ -7850,19 +8297,21 @@ if (typeof document !== "undefined") {
             });
         }
 
-        const checkEditObj = (checkTokens[0]?.toLowerCase() === "edit" && checkTokens[1]) ? getTargetEntityObj(checkTokens[1], "edit") : null;
-        if (checkEditObj && (checkEditObj.keyfieldforedit === "F" || checkEditObj.keyfieldforedit === false)) {
-            // old code: also stopped on "with"; "edit with" is removed
-            // const suggText = (typeof selectedItem === "string" ? selectedItem : (selectedItem?.displaydata || selectedItem?.name || "")).toLowerCase().trim();
-            // const hasWithInTokens = checkTokens.some(t => cleanString(t).toLowerCase() === "with") || currentInput.toLowerCase().includes(" with");
-            // if (targetIndex === 1 || suggText === "with" || hasWithInTokens) {
-            // new code
-            if (targetIndex === 1) {
-                showToast("Key field is not configured for this form. Please configure the key field using the Configure Key Field command.", 3000, false);
-                hide();
-                return;
-            }
-        }
+        // old code: edit stopped on a form without a Key Field. Such a form now lists its fields to search by instead
+        // (see buildEditViewTargetList).
+        // const checkEditObj = (checkTokens[0]?.toLowerCase() === "edit" && checkTokens[1]) ? getTargetEntityObj(checkTokens[1], "edit") : null;
+        // if (checkEditObj && (checkEditObj.keyfieldforedit === "F" || checkEditObj.keyfieldforedit === false)) {
+        //     // old code: also stopped on "with"; "edit with" is removed
+        //     // const suggText = (typeof selectedItem === "string" ? selectedItem : (selectedItem?.displaydata || selectedItem?.name || "")).toLowerCase().trim();
+        //     // const hasWithInTokens = checkTokens.some(t => cleanString(t).toLowerCase() === "with") || currentInput.toLowerCase().includes(" with");
+        //     // if (targetIndex === 1 || suggText === "with" || hasWithInTokens) {
+        //     // new code
+        //     if (targetIndex === 1) {
+        //         showToast("Key field is not configured for this form. Please configure the key field using the Configure Key Field command.", 3000, false);
+        //         hide();
+        //         return;
+        //     }
+        // }
 
         if (foundObj && isViewCommand) {
             const caption = foundObj?.caption ? foundObj?.caption : foundObj?.displaydata;
@@ -7879,6 +8328,13 @@ if (typeof document !== "undefined") {
 
         realValue = foundObj ? (foundObj.name || foundObj.sqlname || foundObj.displaydata) : suggestion;
         realType = foundObj?.stype ?? "";
+        // new code: a field row of fn_axi_getstructs_obj ("Caption (fname) [field]", isfield 't') has no name column, so
+        // its whole display text was kept as the value. "configure keyfield" then saved "Message ID (msgid) [field]" as
+        // the key field (axi_primaryfieldlist now returns these rows). Keep the field's internal name (fname).
+        if (foundObj && typeof foundObj === "object" && !foundObj.name && String(foundObj.isfield ?? "").toLowerCase() === "t") {
+            const fieldNameMatch = /\(([^()]+)\)\s*\[field\]\s*$/i.exec(String(foundObj.displaydata || ""));
+            if (fieldNameMatch) realValue = fieldNameMatch[1].trim();
+        }
 
         // A record row (isfield "f") is always a value, also in "edit <form> <record>" where it sits at index 2.
         // Without this "Test (issue)" was cut to "Test" below, and the next suggestions then read that word as a
@@ -9355,6 +9811,8 @@ if (typeof document !== "undefined") {
             const li = e.target.closest ? e.target.closest("li.axi-suggestion") : null;
             if (!li || !list.contains(li)) return;
             e.preventDefault();
+            // new code: the read-only "Keyfield (<name>)" label of the edit / view mode row does nothing when clicked
+            if (e.target.closest(".axi-keyfield-label")) return;
             const idx = Number(li.dataset.vi);
             if (Number.isInteger(idx)) apply(idx);
         });
@@ -9525,6 +9983,8 @@ if (typeof document !== "undefined") {
                     axSearchKeyOrder.length = 0;
                     structSearchAsked.clear();
                     emptyStructListRetried.clear();
+                    // new code: Refresh starts edit / view lists on the key values again
+                    editViewFieldSearchKey = null;
                     structSearchPendingTerm = null;
                     // new code: drop searches still waiting to be sent; they belong to the discarded lists
                     Object.keys(structSearchByList).forEach(k => { clearTimeout(structSearchByList[k].timer); delete structSearchByList[k]; });
@@ -10566,6 +11026,19 @@ if (typeof document !== "undefined") {
                         showToast("You do not have permission to execute this command.", 3000, false);
                         return;
                     }
+                    // new code: a form without a Key Field is searched by a field only ("edit <form> <field> <value>"),
+                    // a key value typed alone does not run (same rule for edit and view, see buildEditViewTargetList)
+                    const entityType = String(entityObj.stype || entityObj.STYPE || "").toLowerCase();
+                    const noKeyField = ["f", "false"].includes(String(entityObj.keyfieldforedit ?? entityObj.KEYFIELDFOREDIT ?? "").toLowerCase());
+                    if ((groupNameNormalized === "edit" || groupNameNormalized === "view") && noKeyField
+                        && (entityType === "t" || entityType === "tstruct") && tokens.length === 3) {
+                        const typedField = getMatchedField(cleanCommandToken(tokens[2]), entityObj.name);
+                        if (!typedField || !["t", "true"].includes(String(typedField.isfield || "").toLowerCase())) {
+                            showToast("Select a field to search by.", 3000, false);
+                            input.focus();
+                            return;
+                        }
+                    }
                 }
             }
         }
@@ -11202,6 +11675,24 @@ if (typeof document !== "undefined") {
             // console.error(`Keyfield is empty in ADS datasource: ${struct_source}`);
             showToast("Please try again later...");
             return [];
+        }
+
+        // new code: edit never opens the form without a record to load. A form with a Key Field needs its key value
+        // ("<form> edit <value>"); a form without one needs a field and its value ("<form> edit <field> <value>").
+        const editHasKeyField = ["t", "true"].includes(String(struct_row?.keyfieldforedit ?? struct_row?.KEYFIELDFOREDIT ?? "").toLowerCase());
+        const typedAfterForm = tokens.slice(2).filter(t => cleanCommandToken(t || "").trim() !== "");
+        if (typedAfterForm.length === 0) {
+            showToast(editHasKeyField
+                ? `Select a record of '${rawStruct}' to edit.`
+                : `Select a field of '${rawStruct}' and type its value to edit.`);
+            return;
+        }
+        if (!editHasKeyField && typedAfterForm.length < 2) {
+            const typedField = getMatchedField(typedAfterForm[0], transId);
+            showToast(typedField
+                ? `A value is required after the field '${typedField.caption || typedField.name || typedAfterForm[0]}'.`
+                : `Select a field of '${rawStruct}' and type its value to edit.`);
+            return;
         }
 
         setEditSessionState(transId)
@@ -13012,7 +13503,10 @@ if (typeof document !== "undefined") {
      * @returns {object} Request body.
      */
     function buildInstallQueueBody(payload) {
-        return { queuename: AXI_INSTALL_QUEUE_NAME, queuedata: JSON.stringify(payload), queuejson: payload, trace: false };
+        // old code
+        // return { queuename: AXI_INSTALL_QUEUE_NAME, queuedata: JSON.stringify(payload), queuejson: payload, trace: false };
+        // new code: queuejson is dropped; the payload goes only as the queuedata string
+        return { queuename: AXI_INSTALL_QUEUE_NAME, queuedata: JSON.stringify(payload), trace: false };
     }
 
     /**
@@ -15444,10 +15938,22 @@ if (typeof document !== "undefined") {
         if (buttons.length === 0) {
             buttons = Array.from(doc.querySelectorAll(".BottomToolbarBar a, .BottomToolbarBar button, .tstructMainBottomFooter a, .tstructMainBottomFooter button, #icons a, #icons button, [id^='dvRefresh'] button, .card-toolbar a, .card-toolbar button, .toolbar a, .toolbar button, input[type='button'], input[type='submit']"));
         }
+        // old code
+        // if (buttons.length === 0) return {};
+        //
+        // const result = {};
+        // const structType = getStructType();
+        // new code: querySelector above returns only the first match, which on a form is the top ".toolbar" strip, so the
+        // footer (Submit, New, Discard, Previous, Next) was never read and "run" could not list it. On a form the
+        // footer bars are read as well; other pages keep reading only the first toolbar.
+        const structType = getStructType();
+        if (structType === "t") {
+            const footerButtons = Array.from(doc.querySelectorAll(".BottomToolbarBar a, .BottomToolbarBar button, .tstructBottomLeftButton a, .tstructBottomLeftButton button"));
+            buttons = Array.from(new Set([...buttons, ...footerButtons]));
+        }
         if (buttons.length === 0) return {};
 
         const result = {};
-        const structType = getStructType();
 
         buttons.forEach((btn) => {
             const dropDownItem = btn.closest(".dropDownButton__item, .dropDownButton__list");
@@ -16368,24 +16874,64 @@ if (typeof document !== "undefined") {
      * @param {string} formToken - The typed form token (tokens[2]).
      * @returns {string}
      */
-    function getNoKeyFieldMessage(formToken) {
+    // old code
+    // function getNoKeyFieldMessage(formToken) {
+    // new code: options.noLink = true gives the message only, without the "Click here" link (edit / view of a form
+    // whose field list fn_axi_getstructs_obj returns empty)
+    function getNoKeyFieldMessage(formToken, options) {
         const formName = cleanCommandToken(formToken || "");
         const forForm = formName ? ` for '${formName}'` : "";
         // old code
         // return `${noKeyFieldMessageStart()}${forForm}. A key field must have a different value in every record. ` +
         //     `Open this form in the form designer and, in its first section, set one field to Auto Generate, or set Allow Duplicate to No on a visible field. ` +
         //     `Save the form, press Refresh in the palette, and try again.`;
-        // old code
-        // return `${noKeyFieldMessageStart()}${forForm}. ` +
-        //     `Open this Tstruct in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`;
+       
         // new code: wording agreed with the team; names the tstruct instead of "this Tstruct"
         const tstructRef = formName ? `'${formName}' tstruct` : "this tstruct";
-        // old code
-        // return `${noKeyFieldMessageStart()}${forForm}. ` +
-        //     `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`;
-        // new code: marked as a palette message (see isSystemMessage)
-        return axiStatusMsg(`${noKeyFieldMessageStart()}${forForm}. ` +
-            `Open ${tstructRef} in the Developer Studio and configure an Autogenerate field, or a field with Allow Duplicate set to false.`);
+       
+        // new code: names the field kinds first, the tstruct in double quotes at the end
+        // const message = axiStatusMsg(`No Autogenerate fields or fields with Allow Duplicate set to false are available` +
+        //     `${formName ? ` for "${formName}"` : ""}.`);
+
+        const message = axiStatusMsg(`Keyfield is not Defined/Available to Edit the data` +
+            ` for "${formName}"`);
+        const form = formToken ? getTargetEntityObj(formToken, "edit") : null;
+        const formType = String(form?.stype ?? form?.STYPE ?? "").toLowerCase();
+        const transid = (formType === "t" || formType === "tstruct") ? (form.name || form.NAME || "") : "";
+        // new code: remembered so render() can draw this message in its own colour (see isNoKeyFieldMessage)
+        const texts = getNoKeyFieldMessage.texts || (getNoKeyFieldMessage.texts = new Set());
+        texts.add(message);
+        const store = getNoKeyFieldMessage.studioTargets || (getNoKeyFieldMessage.studioTargets = new Map());
+        // old code: if (transid) store.set(message, transid);
+        // new code: no link wanted: forget a link an earlier "configure keyfield" set for the same message text
+        if (options?.noLink) store.delete(message);
+        else if (transid) store.set(message, transid);
+        return message;
+    }
+
+    /**
+     * The tstruct a "No key field available" message is about, when the user may open it in the Developer Studio.
+     * @param {string} message - Text of a suggestion row.
+     * @returns {string} The transid, or "" when the row is not such a message, the form is unknown, or the user has no
+     *                   build access to tstructs.
+     */
+    /**
+     * True when a suggestion row is the "No Autogenerate fields or fields with Allow Duplicate set to false ..." message.
+     * @param {string} message - Text of a suggestion row.
+     * @returns {boolean}
+     */
+    function isNoKeyFieldMessage(message) {
+        const texts = getNoKeyFieldMessage.texts;
+        return !!texts && typeof message === "string" && texts.has(message);
+    }
+
+    function getNoKeyFieldStudioTarget(message) {
+        const store = getNoKeyFieldMessage.studioTargets;
+        const transid = (store && typeof message === "string") ? (store.get(message) || "") : "";
+        if (!transid) return "";
+        const access = getAccessPermissions();
+        if (!access?.buildAccess || !isDevOptionAllowed("tstruct")) return "";
+        return transid;
     }
 
 
