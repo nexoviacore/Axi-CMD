@@ -1778,10 +1778,11 @@ if pselectedfield!='0' then
 end if;
 
 if pselectedfield='0' then
--- old code
--- v_sql := concat(' select * from(',v_keyfield_sql,')a',' union all',v_fieldlist_sql);
--- new code: field rows first, so they always come back in page 1 of the paged list (AxList pages the whole result)
-v_sql := concat(' select * from(',v_fieldlist_sql,')f',' union all select * from(',v_keyfield_sql,')a');
+v_sql := concat('select displaydata,id,caption,isfield,transrecordid from (',
+                ' select f.*,1 axi_grp,row_number() over () axi_rn from (',v_fieldlist_sql,') f',
+                ' union all',
+                ' select a.*,2 axi_grp,row_number() over () axi_rn from (',v_keyfield_sql,') a',
+                ') x order by axi_grp,axi_rn');
 else
 v_sql := v_selectedfld_sql;
 end if;

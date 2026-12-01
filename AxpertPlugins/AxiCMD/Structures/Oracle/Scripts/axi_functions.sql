@@ -929,19 +929,14 @@ BEGIN
 
     IF pselectedfield = '0' THEN
 
-        -- old code
-        -- v_sql :=
-        --        'SELECT * FROM ('
-        --     || v_keyfield_sql
-        --     || ') UNION ALL '
-        --     || v_fieldlist_sql;
-        -- new code: field rows first, so they always come back in page 1 of the paged list (AxList pages the whole result)
         v_sql :=
-               'SELECT * FROM ('
+               'SELECT displaydata, id, caption, isfield, transrecordid FROM ('
+            || 'SELECT f.*, 1 axi_grp, ROWNUM axi_rn FROM ('
             || v_fieldlist_sql
-            || ') UNION ALL SELECT * FROM ('
+            || ') f UNION ALL '
+            || 'SELECT a.*, 2 axi_grp, ROWNUM axi_rn FROM ('
             || v_keyfield_sql
-            || ')';
+            || ') a) ORDER BY axi_grp, axi_rn';
 
     ELSE
 
