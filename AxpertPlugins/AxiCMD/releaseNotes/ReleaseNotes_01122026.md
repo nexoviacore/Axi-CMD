@@ -1,27 +1,57 @@
-### 1. Configurable Git Account and Repository (via TStruct)
-- Provide a TStruct form where users can configure the Git account and the Git repository.
-- Fields: Git account/username, repository  and access token.
+# AxiCMD – Release Notes (01 Dec 2026)
 
+---
 
+## Enhancements: 
 
-### 2. Enhance the Edit and View Commands
-- Add a search option to the Edit and View commands.
-- Add a **Search with fields** button next to the search fields; clicking it filters the results.
-- Allow searching by the relevant fields (for example, name, type, status).
-.
+### 1. Edit and View commands: find a record by key field or by other fields
 
-### 3. No Duplicate Values in Fields
+The Edit and View commands work the same way.
 
-### 4. Remove the queuejson from the install command payload. 
+**1. Tstruct with a key field**
 
-5. Open any form in normal mode and open different form create page in pop up mode using View action.Click on Clear Cache and Reload form option in pop up mode.Observed that the form in normal mode is changed to the form opened in pop up mode.And it keeps on loading in pop up.
+- `<tstruct> Edit` / `<tstruct> View` lists the key field values first.
+- A read-only **Keyfield (fieldname)** label is shown next to a clickable **Search with other fields** button.
+- **Search with other fields** shows the tstruct's other fields. The key field itself is not in this list.
+- In the field list, the **Keyfield (fieldname)** button is clickable and goes back to the key field values.
+- After a field is picked, a read-only **Selected Field: \<caption\>(\<fieldname\>)** label is shown next to **Search with other fields**, and the field's values are listed. Clicking **Search with other fields** returns to the field list.
+- If the key field is the only searchable field, the message "No other searchable fields" is shown, and the **Keyfield** button still works.
 
-6. When Tstruct and Iview have same transid/caption,then selecting iview is displaying View,Create,Edit,Source options.
-Tstruct/iview name: Duplicate Name Tstruct vs Iview in pgbase114
+**2. Tstruct without a keyfield**
 
-7. In Run Command Submit and New buttons were not listing. 
+- The field list is shown directly, with no Keyfield button.
+- Only fields that are Autogenerate, or that have Allow Duplicate set to false, are listed.
+- After a field is picked, the **Selected Field** label and **Search with other fields** are shown, as above.
 
-Edit and view command changes: 
-1. If the keyfield is configured for a tstruct. Show button "search with field". (The hint should be a tooltip). Implement a button called Keyfield (field name) (unclickable) values.  clickable button "Search with other fields". If a user click on field we need to bring the field values. 
-2. If the keyfield is not defined do not show keyfield button. show the field name directly. 
-3. If the keyfield and fields have allowduplicate true means we need to throw a toast message. No keyfield and allowduplicate false is not configured.  
+**3. Tstruct with no key field and no non-duplicate fields**
+
+- **Scenario:** The tstruct has no key field configured, no field set to Autogenerate, and every field has Allow Duplicate set to true. No field can identify a single record, so the field list is empty.
+- **Message:** `<tstruct> Edit` / `<tstruct> View` shows this message in place of the field list:
+
+  `Keyfield is not Defined/Available to Edit the data for "<tstruct>"`
+
+- **Configure Keyfield** on the same tstruct shows the same message.
+
+### 2. Configurable Git account and repository (via TStruct)
+
+- A TStruct form where users configure the Git account and repository.
+- Fields: Git account/username, repository and access token.
+
+### 3. Install command: `queuejson` removed from the payload
+
+---
+
+## Bug Fixes
+
+### 4. Clear Cache and Reload in pop-up mode replaces the normal-mode form
+
+- **Issue:** Open any form in normal mode, then use the View action to open a different form's create page in pop-up mode. Clicking **Clear Cache and Reload** in the pop-up changed the normal-mode form to the pop-up's form, and the pop-up kept loading.
+
+### 5. Tstruct and Iview with the same transid/caption
+
+- **Issue:** When a Tstruct and an Iview have the same transid or caption, selecting the Iview showed the View, Create, Edit and Source options.
+- **Example:** "Duplicate Name Tstruct vs Iview" in pgbase114.
+
+### 6. Run command: Submit and New buttons not listed
+
+- **Issue:** The Submit and New buttons were not listed in the Run command.
