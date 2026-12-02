@@ -342,7 +342,7 @@ TKT-0881 (Due: 06/08/2026 | Assigned by Prajwala on 04 Aug 2026): Back buttons n
 TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing datasource via SDK command > list view > clicking New icon shows name and category as read-only fields.
 
 
-TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStruct or iView fails to display when selected via SDK navigation command.
+TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStruct or iView fails to display when selected via SDK navigation command. - completed
 
 
 
