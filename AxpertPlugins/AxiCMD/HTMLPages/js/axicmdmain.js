@@ -8568,12 +8568,10 @@ if (typeof document !== "undefined") {
 
 
 
-    // ---- Direct call to the ARM AxList API --------------------------------------------------------------------
-    // The palette calls {armUrl}/AxList/api/v1/AxList itself, with the ARM session id and bearer token that the
-    // Axpert session keeps in its global variables (ARM_SessionId / ARM_Token, read through
-    // axinterface.aspx/GetGlobalVar). That saves the hop through AxPEG.aspx. Anything that goes wrong (no URL, no
-    // token, 401 because the token expired, network/CORS error, a non-OK answer) falls back to the old route
-    // through window.GetDataFromAxList, which renews the ARM session on the server.
+    // ---- Direct call to the ARM AxList API (not used) ---------------------------------------------------------
+    // Lists are no longer loaded from {armUrl}/AxList/api/v1/AxList by the palette: getAxListAsync always goes
+    // through the Axpert server (getAxListViaServer -> GetDataFromAxList -> AxPEG.aspx -> ARM AxList), which keeps
+    // the ARM session itself. callArmAxListDirect and the ARM_SessionId / ARM_Token lookup below are unused.
     let armAuthCache = null;            // { sessionId, token }
     let lastDirectFailToast = 0;        // when the "could not reach the data service" toast was last shown
     let armDirectDisabledUntil = 0;    // after a network/CORS failure the direct route rests for a while
@@ -8784,8 +8782,8 @@ if (typeof document !== "undefined") {
     }
 
     /**
-     * Asynchronously fetches list data: straight from the ARM AxList API when possible, otherwise through the
-     * Axpert server (AxPEG.aspx GetDataFromAxList).
+     * Asynchronously fetches list data through the Axpert server (AxPEG.aspx GetDataFromAxList), which calls
+     * the ARM AxList API; the palette does not call ARM AxList directly.
      * @async
      * @param {object} data - Request payload data.
      * @returns {Promise<object>} Server response data.
