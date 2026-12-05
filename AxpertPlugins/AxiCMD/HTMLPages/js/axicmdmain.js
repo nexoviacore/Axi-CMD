@@ -2888,6 +2888,8 @@ if (typeof document !== "undefined") {
         else {
             setCommandRoutes(input.value.trim(), targetUrl);
             top.window.LoadIframe(targetUrl);
+            // #345: SDK "Axpert Data Sources" <name> opens here, not through handleViewSourceAds
+            if (isEdit && transId.toLowerCase() === "b_sql") dropEditCacheAfterLoad("b_sql");
         }
     }
 
@@ -12137,9 +12139,31 @@ if (typeof document !== "undefined") {
         // setCommandRoutes(input.value.trim(), targetUrl);
 
         window.LoadIframe(targetUrl);
+        dropEditCacheAfterLoad(transId);
 
         // }
 
+    }
+
+    /**
+     * #345: an edit load caches the form's HTML with its edit-only locks (b_sql: Name/Category), and New on the list
+     * would rebuild from it. Once the load has listed transId in originaltrIds, drop it so LoadIframe builds New fresh.
+     * shortcut: waits at most 15s for the cache write; a slower load would still leave the locked cache in use.
+     * @param {string} transId - Transaction structure ID.
+     * @returns {void}
+     */
+    function dropEditCacheAfterLoad(transId) {
+        // the product keys originaltrIds by the lower-cased app URL
+        const storageKey = `originaltrIds-${getAppBaseUrl().toLowerCase()}`;
+        let tries = 0;
+        const timer = setInterval(() => {
+            if ((localStorage.getItem(storageKey) || "").includes(`"${transId}"`)) {
+                setEditSessionState(transId);
+                clearInterval(timer);
+            } else if (++tries >= 75) {
+                clearInterval(timer);
+            }
+        }, 200);
     }
 
     /**
