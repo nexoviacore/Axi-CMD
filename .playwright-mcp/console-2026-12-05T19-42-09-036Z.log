@@ -755,3 +755,4 @@
 [ 1832845ms] [ERROR] Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://localhost/Axpert11.4_DEV/images/news/devpgbase114/1520880000000.jpg?v=2026030410:12:58:1
 [ 1833630ms] [INFO] [2026-12-05T20:12:42.665Z] Information: SSE connected to http://localhost/ARM_API/ARMNotificationHub/notificationHub?userId=admin&project=devpgbase114&id=_6NViKwvJEqPl4gecUPmDg @ http://localhost/Axpert11.4_DEV/Js/signalr.min.js:465
 [ 1833663ms] [LOG] Connected with ID: ANHE5cRMaDDQvZqe24kObw @ http://localhost/Axpert11.4_DEV/Js/AxNotifications.min.js?v=19:1
+[ 3019187ms] [ERROR] Failed to load resource: the server responded with a status of 403 (Forbidden) @ http://localhost/Axpert11.4_DEV/WebService.asmx/GetProjectAppLogo:1
