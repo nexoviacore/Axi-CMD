@@ -331,22 +331,16 @@ Edit and view command changes:
 
 
 01/12/2026
-
-TKT-0951 (Due: 09/08/2026 | Assigned by Prajwala on 07 Aug 2026): Configured data not loaded when opening a previously configured SmartView from the auto-suggestion list after executing Smart View Attributes.
-
 TKT-0881 (Due: 06/08/2026 | Assigned by Prajwala on 04 Aug 2026): Back buttons not navigating to expected pages (e.g., configure > actor listing > hyperlink > back). Completed.
 
-TKT-0890 (Due: 06/08/2026 | Assigned by Naimisha on 04 Aug 2026): AXI CMD Line - SDK Create New issue.
+
 
 TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing datasource via SDK command > list view > clicking New icon shows name and category as read-only fields.
-
-TKT-0847 (Due: 02/08/2026 | Assigned by Naimisha on 31 Jul 2026): AXI CMD line - Run cmd auto suggestions issue.
-
 
 
 TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStruct or iView fails to display when selected via SDK navigation command.
 
-TKT-0787 (Due: 01/08/2026 | Assigned by Naimisha on 30 Jul 2026): AXI CMD line - Edit with grid dc fields are not listed.
+
 
 
 
