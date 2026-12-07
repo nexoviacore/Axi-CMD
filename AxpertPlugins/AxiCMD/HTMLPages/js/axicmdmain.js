@@ -13269,6 +13269,8 @@ if (typeof document !== "undefined") {
     const INSTALL_RETRY_MS = 30000;
     const INSTALL_AUTOCLOSE_MS = 6000;
     const INSTALL_STEP_MIN_MS = 250;   // each modal step stays visible at least this long
+    const EXISTING_STRUCTURES_ADS = "axi_existing_structures";   // tstructs and iviews of this app, to mark existing ones
+    const INSTALL_PICK_FILTER_MIN = 10;   // the structure picker gets a filter box above this many structures
     const installDirsCache = {};     // cache key -> { t, d } ; d = whole listdirectories response
     const installDirsPending = {};   // cache key -> Promise while a listdirectories call runs
     const installDirsError = {};     // cache key -> { t, message } of the last failed call
@@ -13506,7 +13508,9 @@ if (typeof document !== "undefined") {
             commitSha: p.commitSha || "",
             appName: p.appname,
             requestedBy: p.username,
-            requestedOn: p.requestedOn || (p.now instanceof Date ? p.now : new Date()).toISOString()
+            requestedOn: p.requestedOn || (p.now instanceof Date ? p.now : new Date()).toISOString(),
+            // Structures the user unticked ("ts<transid>,iv<name>"); always sent, "" when none
+            exclude: p.exclude || ""
         };
     }
 
@@ -13690,6 +13694,92 @@ if (typeof document !== "undefined") {
             }
         })();
         return installDirsPending[key];
+    }
+
+    /**
+     * Reads the structures of the version being installed from the product's exportedobjects.json, through AxiGit
+     * (no cache: one call per install).
+     * @async
+     * @param {object} ctx - type, account, repo, directory, version, versionDefaulted, commitSha.
+     * @returns {Promise<{found: boolean, tstructs: Array<{caption: string, name: string}>, iviews: Array<{caption: string, name: string}>}>}
+     *   The structures. Rejects with an Error (message for the user, status kept) like fetchInstallDirectories.
+     */
+    async function fetchExportedObjects(ctx) {
+        const abortCtrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
+        const abortTimer = abortCtrl ? setTimeout(() => abortCtrl.abort(), INSTALL_REQUEST_TIMEOUT_MS) : null;
+        try {
+            const repoInfo = await loadInstallRepo(ctx.type);
+            const token = (repoInfo && repoInfo.token) || "";
+            if (!token) throw new Error(getInstallTokenNotSetText(ctx.type));
+            const res = await fetch(`${AxiArmUrl}/AxiGitAPI/api/git/exportedobjects`, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                signal: abortCtrl ? abortCtrl.signal : undefined,
+                body: JSON.stringify({
+                    account: ctx.account,
+                    repo: ctx.repo,
+                    managerType: ctx.type === "product" ? "productversion" : ctx.type,
+                    token: token,
+                    directory: ctx.directory,
+                    // AxiGit reads <directory>/exportedobjects.json and returns this version's section;
+                    // "" (a directory without versions) or Latest follows the file's "latest" key
+                    version: ctx.versionDefaulted ? "" : (ctx.version || ""),
+                    commitSha: ctx.commitSha || ""
+                })
+            });
+            const text = await res.text();
+            if (!res.ok) {
+                const httpErr = new Error(getInstallProblemMessage(res.status, text));
+                httpErr.status = res.status;
+                throw httpErr;
+            }
+            let data = null;
+            try { data = JSON.parse(text); } catch (e) { }
+            if (!data || typeof data !== "object") throw new Error("The structure list could not be read");
+            const clean = (list) => (Array.isArray(list) ? list : [])
+                .map(o => ({ caption: String((o && o.caption) || "").trim(), name: String((o && o.name) || "").trim() }))
+                .filter(o => o.name);
+            return { found: !!data.found, tstructs: clean(data.tstructs), iviews: clean(data.iviews) };
+        } catch (err) {
+            const message = (err && err.name === "AbortError") ? "Reading the structure list took too long. Please try again." : (err && err.message) || String(err);
+            const outErr = new Error(message);
+            outErr.status = (err && err.status) || 0;
+            throw outErr;
+        } finally {
+            if (abortTimer) clearTimeout(abortTimer);
+        }
+    }
+
+    /**
+     * TStructs and IViews that exist in this app, from the axi_existing_structures ADS. A failed call gives an empty set:
+     * the structures are then just not marked, the install still goes on.
+     * @async
+     * @returns {Promise<Set<string>>} Keys "tstruct|name" / "iview|name", lower case.
+     */
+    async function fetchExistingStructures() {
+        const set = new Set();
+        try {
+            try { localStorage.removeItem(`axi_${EXISTING_STRUCTURES_ADS}__v2`); } catch (e) { }
+            const list = await getList(EXISTING_STRUCTURES_ADS, "", "", 1, 0);
+            (Array.isArray(list) ? list : []).forEach(r => {
+                const type = String((r && r.objtype) || "").trim().toLowerCase();
+                const name = String((r && r.name) || "").trim().toLowerCase();
+                if (type && name) set.add(type + "|" + name);
+            });
+        } catch (e) { }
+        return set;
+    }
+
+    /**
+     * The queue's exclude value: the unticked structures as ts<name> / iv<name>, comma separated ("" when none).
+     * @param {Array<{type: string, name: string, checked: boolean}>} items - Structures of the picker.
+     * @returns {string} Exclude list.
+     */
+    function buildInstallExclude(items) {
+        return (Array.isArray(items) ? items : [])
+            .filter(i => !i.checked)
+            .map(i => (i.type === "iview" ? "iv" : "ts") + i.name)
+            .join(",");
     }
 
     /**
@@ -14106,6 +14196,26 @@ if (typeof document !== "undefined") {
 .axi-install-root [hidden]{display:none!important}
 .axi-install-root.axi-install--success .axi-install-steps{display:none}
 .axi-install-root.axi-install--error .axi-install-note{display:none}
+.axi-install-root.axi-install--choosing .axi-install-dialog{width:min(520px,100%)}
+.axi-install-root.axi-install--choosing .axi-install-steps{display:none}
+.axi-install-pick-lead{margin:0 0 10px;color:var(--ai-slate);unicode-bidi:plaintext}
+.axi-install-pick-filter{display:block;width:100%;min-height:34px;margin:0 0 10px;padding:0 10px;font:inherit;color:var(--ai-ink);background:var(--ai-sheet);border:1px solid var(--ai-field);border-radius:6px;outline:none}
+.axi-install-pick-filter:focus{border-color:var(--ai-signal);box-shadow:0 0 0 3px var(--ai-signal-tint)}
+.axi-install-pick-list{max-height:min(320px,46vh);overflow:auto;border-top:1px solid var(--ai-rule);border-bottom:1px solid var(--ai-rule)}
+.axi-install-pick-group+.axi-install-pick-group{border-top:1px solid var(--ai-rule)}
+.axi-install-pick-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:10px;padding:8px 2px;background:var(--ai-paper);font-weight:600;color:var(--ai-ink);cursor:pointer}
+.axi-install-pick-count{margin-inline-start:auto;font:12px/1 var(--ai-display);font-variant-numeric:tabular-nums;color:var(--ai-slate);unicode-bidi:isolate}
+.axi-install-pick-row{display:flex;align-items:center;gap:10px;min-height:36px;padding:6px 2px;border-top:1px solid var(--ai-rule);cursor:pointer}
+.axi-install-pick-row:hover{background:var(--ai-paper)}
+.axi-install-pick-row input,.axi-install-pick-head input{flex:none;width:16px;height:16px;margin:0;accent-color:var(--ai-ink);cursor:pointer}
+.axi-install-pick-row input:focus-visible,.axi-install-pick-head input:focus-visible{outline:2px solid var(--ai-signal);outline-offset:2px}
+.axi-install-pick-name{min-width:0;flex:1;overflow-wrap:anywhere;unicode-bidi:plaintext}
+.axi-install-pick-id{color:var(--ai-slate);font:12.5px/1.45 Consolas,"Cascadia Mono","Courier New",monospace;direction:ltr;unicode-bidi:isolate}
+.axi-install-pick-row.axi-install-pick-off .axi-install-pick-name{color:var(--ai-slate)}
+.axi-install-pick-tag{flex:none;padding:1px 6px;border:1px solid var(--ai-rule);border-radius:4px;font-size:11.5px;font-weight:600;color:var(--ai-slate);background:var(--ai-paper)}
+.axi-install-pick-empty{margin:0;padding:12px 2px;color:var(--ai-slate)}
+.axi-install-btn:disabled{opacity:.45;cursor:default}
+.axi-install-btn-primary:disabled:hover{background:var(--ai-ink);border-color:var(--ai-ink)}
 .axi-install-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;white-space:nowrap}
 @keyframes axi-install-fade{from{opacity:0}to{opacity:1}}
 @keyframes axi-install-in{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
@@ -14155,9 +14265,10 @@ if (typeof document !== "undefined") {
         ensureInstallStyles();
 
         const label = getCommandSettingLabel(ctx.type);
-        // Three steps; the directory / version re-check is part of "Checking repository"
+        // The directory / version re-check and reading exportedobjects.json are part of "Checking repository"
         const stepLabels = [
             "Checking repository",
+            "Choosing structures",
             "Queuing install request",
             "Installation request queued"
         ];
@@ -14275,8 +14386,13 @@ if (typeof document !== "undefined") {
         success.appendChild(okText);
         success.appendChild(card);
 
+        // structure picker: filled by showPicker when the package has an exportedobjects.json
+        const pick = mk("div", "axi-install-pick");
+        pick.hidden = true;
+
         body.appendChild(live);
         body.appendChild(steps);
+        body.appendChild(pick);
         body.appendChild(errorBox);
         body.appendChild(success);
 
@@ -14294,7 +14410,15 @@ if (typeof document !== "undefined") {
         const doneBtn = mk("button", "axi-install-btn axi-install-btn-primary", "Done");
         doneBtn.type = "button";
         doneBtn.hidden = true;
-        [note, countdown, closeBtn, retryBtn, doneBtn].forEach(n => foot.appendChild(n));
+        const pickNote = mk("span", "axi-install-note", "");
+        pickNote.hidden = true;
+        const cancelBtn = mk("button", "axi-install-btn", "Cancel");
+        cancelBtn.type = "button";
+        cancelBtn.hidden = true;
+        const installBtn = mk("button", "axi-install-btn axi-install-btn-primary", "Install");
+        installBtn.type = "button";
+        installBtn.hidden = true;
+        [note, pickNote, countdown, closeBtn, retryBtn, cancelBtn, installBtn, doneBtn].forEach(n => foot.appendChild(n));
 
         const bar = mk("div", "axi-install-bar");
         const barFill = document.createElement("i");
@@ -14320,9 +14444,14 @@ if (typeof document !== "undefined") {
             if (state === "error") live.textContent = `Failed at step ${i + 1}: ${stepLabels[i]}`;
         };
         const setMode = (mode) => {
-            root.classList.remove("axi-install--running", "axi-install--error", "axi-install--success");
+            root.classList.remove("axi-install--running", "axi-install--error", "axi-install--success", "axi-install--choosing");
             root.classList.add("axi-install--" + mode);
             note.hidden = mode !== "running";
+            const choosing = mode === "choosing";
+            pick.hidden = !choosing;
+            pickNote.hidden = !choosing;
+            cancelBtn.hidden = !choosing;
+            installBtn.hidden = !choosing;
         };
 
         m.close = (immediate) => {
@@ -14348,7 +14477,7 @@ if (typeof document !== "undefined") {
             }
             if (e.key !== "Tab") return;
             m.kbdFocus = true;
-            const focusables = Array.from(dialog.querySelectorAll("button")).filter(b => !b.hidden && !b.disabled);
+            const focusables = Array.from(dialog.querySelectorAll("button, input")).filter(b => !b.disabled && b.offsetParent !== null);
             if (focusables.length === 0) { e.preventDefault(); dialog.focus(); return; }
             const first = focusables[0];
             const last = focusables[focusables.length - 1];
@@ -14369,37 +14498,6 @@ if (typeof document !== "undefined") {
 
         const delay = (ms) => new Promise(resolve => setTimeout(resolve, ms));
 
-        const showSuccess = () => {
-            setMode("success");
-            success.hidden = false;
-            errorBox.hidden = true;
-            retryBtn.hidden = true;
-            closeBtn.hidden = true;
-            doneBtn.hidden = false;
-            countdown.hidden = false;
-            bar.hidden = false;
-            // The request is queued; the installation itself is reported by the notification
-            live.textContent = "Your installation request is queued. You'll get a notification when it finishes.";
-            title.textContent = `${label} installation request queued`;
-            doneBtn.focus();
-            m.remaining = INSTALL_AUTOCLOSE_MS;
-            let last = Date.now();
-            const paint = () => {
-                barFill.style.transform = `scaleX(${Math.max(0, m.remaining / INSTALL_AUTOCLOSE_MS)})`;
-                countdown.textContent = `Closing in ${Math.max(1, Math.ceil(m.remaining / 1000))}s`;
-            };
-            paint();
-            m.timer = setInterval(() => {
-                const now = Date.now();
-                const dt = now - last;
-                last = now;
-                if (m.hover || m.kbdFocus) return;
-                m.remaining -= dt;
-                if (m.remaining <= 0) { m.close(false); return; }
-                paint();
-            }, 100);
-        };
-
         const showError = (message) => {
             setMode("error");
             errorMsg.textContent = message;
@@ -14410,6 +14508,104 @@ if (typeof document !== "undefined") {
             retryBtn.focus();
         };
 
+        /**
+         * Lists the package's TStructs and IViews, all ticked, existing ones tagged, and waits for Install or Cancel.
+         * @param {{tstructs: Array<object>, iviews: Array<object>}} exported - From fetchExportedObjects.
+         * @param {Set<string>} existing - From fetchExistingStructures.
+         * @returns {Promise<string|null>} The exclude value on Install, null on Cancel.
+         */
+        const showPicker = (exported, existing) => new Promise((resolve) => {
+            pick.textContent = "";
+            pick.appendChild(mk("p", "axi-install-pick-lead",
+                "Untick the structures you don't want to install. Structures that already exist in this app are marked Exists."));
+            const groups = [
+                { type: "tstruct", label: "TStructs", list: exported.tstructs },
+                { type: "iview", label: "IViews", list: exported.iviews }
+            ].filter(g => g.list.length > 0);
+            const items = [];
+            const total = groups.reduce((n, g) => n + g.list.length, 0);
+            let filter = null;
+            if (total > INSTALL_PICK_FILTER_MIN) {
+                filter = mk("input", "axi-install-pick-filter");
+                filter.type = "search";
+                filter.placeholder = "Filter structures";
+                filter.setAttribute("aria-label", "Filter structures");
+                pick.appendChild(filter);
+            }
+            const listEl = mk("div", "axi-install-pick-list");
+            const empty = mk("p", "axi-install-pick-empty", "No structure matches the filter.");
+            empty.hidden = true;
+            const refresh = () => {
+                let on = 0;
+                groups.forEach(g => {
+                    const mine = items.filter(i => i.group === g);
+                    const k = mine.filter(i => i.checked).length;
+                    on += k;
+                    g.count.textContent = `${k} of ${mine.length}`;
+                    g.all.checked = k === mine.length;
+                    g.all.indeterminate = k > 0 && k < mine.length;
+                });
+                items.forEach(i => i.row.classList.toggle("axi-install-pick-off", !i.checked));
+                pickNote.textContent = `${on} of ${total} selected`;
+                installBtn.disabled = on === 0;
+            };
+            groups.forEach(g => {
+                const groupEl = mk("div", "axi-install-pick-group");
+                const head = mk("label", "axi-install-pick-head");
+                g.all = mk("input");
+                g.all.type = "checkbox";
+                g.all.setAttribute("aria-label", `Select all ${g.label}`);
+                head.appendChild(g.all);
+                head.appendChild(mk("span", "", g.label));
+                g.count = mk("span", "axi-install-pick-count", "");
+                head.appendChild(g.count);
+                groupEl.appendChild(head);
+                g.list.forEach(o => {
+                    const row = mk("label", "axi-install-pick-row");
+                    const input = mk("input");
+                    input.type = "checkbox";
+                    input.checked = true;
+                    row.appendChild(input);
+                    const nameEl = mk("span", "axi-install-pick-name", o.caption && o.caption !== o.name ? o.caption + " " : "");
+                    nameEl.appendChild(mk("span", "axi-install-pick-id", `(${o.name})`));
+                    row.appendChild(nameEl);
+                    if (existing.has(g.type + "|" + o.name.toLowerCase())) row.appendChild(mk("span", "axi-install-pick-tag", "Exists"));
+                    const item = { type: g.type, name: o.name, group: g, checked: true, row, input, text: `${o.caption} ${o.name}`.toLowerCase() };
+                    input.addEventListener("change", () => { item.checked = input.checked; refresh(); });
+                    items.push(item);
+                    groupEl.appendChild(row);
+                });
+                // Select all works on the rows the filter shows
+                g.all.addEventListener("change", () => {
+                    items.filter(i => i.group === g && !i.row.hidden).forEach(i => { i.checked = g.all.checked; i.input.checked = g.all.checked; });
+                    refresh();
+                });
+                g.el = groupEl;
+                listEl.appendChild(groupEl);
+            });
+            listEl.appendChild(empty);
+            pick.appendChild(listEl);
+            if (filter) {
+                filter.addEventListener("input", () => {
+                    const q = filter.value.trim().toLowerCase();
+                    items.forEach(i => { i.row.hidden = !!q && !i.text.includes(q); });
+                    groups.forEach(g => { g.el.hidden = items.every(i => i.group !== g || i.row.hidden); });
+                    empty.hidden = items.some(i => !i.row.hidden);
+                });
+            }
+            refresh();
+            setMode("choosing");
+            live.textContent = `Step 2 of ${stepLabels.length}: ${stepLabels[1]}. ${total} structures, all selected.`;
+            const finish = (value) => {
+                installBtn.onclick = null;
+                cancelBtn.onclick = null;
+                resolve(value);
+            };
+            installBtn.onclick = () => { if (!installBtn.disabled) finish(buildInstallExclude(items)); };
+            cancelBtn.onclick = () => { finish(null); m.close(false); };
+            (filter || installBtn).focus();
+        });
+
         const waitAtLeast = (promise, ms) => Promise.all([promise, delay(ms)]).then(r => r[0]);
         const failStep = (i, message, resumeFrom) => {
             m.resumeFrom = resumeFrom;
@@ -14417,7 +14613,7 @@ if (typeof document !== "undefined") {
             showError(message);
         };
 
-        // Steps: 1 fresh listdirectories (cache updated), 2 resolve the commit and re-check directory / version, 3 queue call, 4 started
+        // Steps: 1 fresh listdirectories, the directory / version re-check and the structure list, 2 the user picks structures, 3 queue call, 4 queued
         const run = async (from) => {
             if (from <= 0) {
                 setStep(0, "active");
@@ -14440,11 +14636,39 @@ if (typeof document !== "undefined") {
                     return;
                 }
                 ctx.commitSha = (m.fresh && m.fresh.commitSha) || ctx.commitSha || "";
+                // exportedobjects.json of the version (read at the same commit) and the structures this app has
+                let parts;
+                try {
+                    parts = await Promise.all([fetchExportedObjects(ctx), fetchExistingStructures()]);
+                } catch (err) {
+                    if (m.closed) return;
+                    failStep(0, getInstallDirsErrorText(ctx.type, (err && err.message) || "Could not read the structure list", err && err.status), 0);
+                    return;
+                }
+                if (m.closed) return;
+                m.exported = parts[0];
+                m.existing = parts[1];
                 setStep(0, "done");
             }
-            // Step 2 is the queue call, step 3 the queued confirmation
-            setStep(1, "active");
-            setStep(2, "pending");
+            if (from <= 1) {
+                // Step 2: the user unticks what to skip; no exportedobjects.json (or an empty one) installs everything
+                setStep(1, "active");
+                const ex = m.exported;
+                if (ex && ex.found && (ex.tstructs.length + ex.iviews.length) > 0) {
+                    const exclude = await showPicker(ex, m.existing || new Set());
+                    if (exclude === null || m.closed) return;
+                    m.exclude = exclude;
+                    setMode("running");
+                } else {
+                    m.exclude = "";
+                    await delay(INSTALL_STEP_MIN_MS);
+                    if (m.closed) return;
+                }
+                setStep(1, "done");
+            }
+            // Step 3 is the queue call, step 4 the queued confirmation
+            setStep(2, "active");
+            setStep(3, "pending");
             m.inflight = true;
             xBtn.disabled = true;
             // The ARM session (read fresh, it can be renewed) and the PAT saved for the type travel in the payload
@@ -14456,9 +14680,12 @@ if (typeof document !== "undefined") {
                 m.inflight = false;
                 xBtn.disabled = false;
                 if (m.closed) return;
-                failStep(1, !armSessionId ? "The ARM session is not available. Sign in again and retry." : getInstallTokenNotSetText(ctx.type), 1);
+                failStep(2, !armSessionId ? "The ARM session is not available. Sign in again and retry." : getInstallTokenNotSetText(ctx.type), 2);
                 return;
             }
+            // Rows the install log has for this product now: one more later means the install has ended
+            const queueType = ctx.type === "product" ? "productversion" : ctx.type;
+            const logBefore = await fetchInstallLogRows(queueType, ctx.directory);
             const result = await waitAtLeast(pushInstallToQueue(buildInstallPayload({
                 requestId: m.requestId,
                 armSessionId: armSessionId,
@@ -14471,23 +14698,32 @@ if (typeof document !== "undefined") {
                 commitSha: ctx.commitSha,
                 appname: ctx.appname,
                 username: ctx.username,
-                requestedOn: m.requestedOn
+                requestedOn: m.requestedOn,
+                exclude: m.exclude
             })), INSTALL_STEP_MIN_MS);
             m.inflight = false;
             xBtn.disabled = false;
             if (m.closed) return;
             if (!result.success) {
-                failStep(1, result.message, 1);
+                failStep(2, result.message, 2);
                 return;
             }
-            setStep(1, "done");
-            setStep(2, "active");
+            setStep(2, "done");
+            setStep(3, "active");
             await delay(INSTALL_STEP_MIN_MS);
             if (m.closed) return;
-            setStep(2, "done");
+            setStep(3, "done");
             await delay(300);
             if (m.closed) return;
-            showSuccess();
+            // The user waits on the lock until the consumer reports the result
+            showInstallLock({
+                requestId: m.requestId,
+                type: queueType,
+                directory: ctx.directory,
+                version: ctx.versionDefaulted ? "" : (ctx.version || ""),
+                startedAt: Date.now(),
+                logCount: logBefore ? logBefore.length : null
+            });
         };
 
         retryBtn.addEventListener("click", () => {
@@ -14507,6 +14743,299 @@ if (typeof document !== "undefined") {
         dialog.focus();
         run(0);
     }
+
+    // ---------------------------------------------------------------------------------------------------------
+    // Install lock: once an install is queued, the user who started it cannot work in the app until the consumer's
+    // SignalR result ("Install Success - <Type> <package>" / "Install Failed - ...") arrives. The lock is kept in
+    // localStorage so a reload brings it back; the install log ADS is polled in case the message was missed.
+    // Other users are not locked.
+    // ---------------------------------------------------------------------------------------------------------
+    const INSTALL_LOCK_POLL_MS = 30000;
+    const INSTALL_LOCK_SLOW_MS = 30 * 60 * 1000;   // after this, "taking longer" with Check again / Unlock
+    const INSTALL_LOG_ADS = "axi_installed_products_log";
+    let installLock = null;   // { info, root, ... } while the overlay is up
+
+    const INSTALL_LOCK_CSS = `
+.axi-lock-root{--al-ink:#1d2547;--al-slate:#5b6482;--al-paper:#f4f5f9;--al-sheet:#fff;--al-rule:#dde1eb;--al-field:#c9cedb;--al-signal:#3f51c2;--al-signal-tint:#eceffb;--al-err:#a3261a;--al-err-tint:#fcefed;--al-display:Bahnschrift,"DIN Alternate","Segoe UI",system-ui,sans-serif;position:fixed;inset:0;z-index:2147483000;display:flex;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:rgba(29,37,71,.45);font:13px/1.45 "Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",sans-serif;color:var(--al-ink);cursor:progress}
+.axi-lock-root *{box-sizing:border-box}
+.axi-lock-root [hidden]{display:none!important}
+.axi-lock-card{width:min(420px,100%);padding:20px;background:var(--al-sheet);border:1px solid var(--al-rule);border-radius:8px;box-shadow:0 24px 56px -24px rgba(29,37,71,.5);outline:none;cursor:default}
+.axi-lock-head{display:flex;align-items:center;gap:12px}
+.axi-lock-spin{flex:none;width:20px;height:20px;border-radius:50%;border:2px solid var(--al-signal-tint);border-top-color:var(--al-signal);animation:axi-lock-spin .8s linear infinite}
+.axi-lock-root[data-state="ok"] .axi-lock-spin{animation:none;border-color:var(--al-ink);background:var(--al-ink)}
+.axi-lock-root[data-state="failed"] .axi-lock-spin{animation:none;border-color:var(--al-err);background:var(--al-err)}
+.axi-lock-title{margin:0;font:600 16px/1.25 var(--al-display);unicode-bidi:plaintext}
+.axi-lock-sub{margin:10px 0 0;display:flex;align-items:baseline;gap:8px;min-width:0;font-size:14px;unicode-bidi:isolate}
+.axi-lock-name{min-width:0;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.axi-lock-ver{flex:none;font-family:var(--al-display);font-variant-numeric:tabular-nums;color:var(--al-slate)}
+.axi-lock-meta{margin:2px 0 0;font-size:12px;color:var(--al-slate);font-variant-numeric:tabular-nums;unicode-bidi:plaintext}
+.axi-lock-msg{margin:14px 0 0;padding:10px 12px;border:1px solid #d5dbf5;border-radius:6px;background:var(--al-signal-tint);unicode-bidi:plaintext;overflow-wrap:anywhere}
+.axi-lock-root[data-state="failed"] .axi-lock-msg{border-color:#efc9c3;background:var(--al-err-tint);color:var(--al-err)}
+.axi-lock-foot{display:flex;justify-content:flex-end;gap:8px;margin-top:16px}
+.axi-lock-btn{min-height:34px;padding:0 14px;font:inherit;font-weight:600;color:var(--al-ink);background:var(--al-sheet);border:1px solid var(--al-field);border-radius:6px;cursor:pointer}
+.axi-lock-btn:hover{background:var(--al-paper)}
+.axi-lock-btn-primary{color:#fff;background:var(--al-ink);border-color:var(--al-ink)}
+.axi-lock-btn-primary:hover{background:#2c3766;border-color:#2c3766}
+.axi-lock-btn:focus-visible{outline:2px solid var(--al-signal);outline-offset:2px}
+.axi-lock-sr{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0,0,0,0);border:0;white-space:nowrap}
+@keyframes axi-lock-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.axi-lock-spin{animation:none;border-color:var(--al-signal)}}
+`;
+
+    /**
+     * localStorage key of the lock: one per app and user, so another user on this browser is not locked.
+     * @returns {string} Key.
+     */
+    function getInstallLockKey() {
+        return `axi_install_lock_${String(getProjectName() || "").toLowerCase()}_${String(getCommandSettingUser() || "").toLowerCase()}`;
+    }
+
+    /**
+     * Install log rows of one product (newest first), from the axi_installed_products_log ADS.
+     * @async
+     * @param {string} type - productversion / changerequest / plugin.
+     * @param {string} name - Product name.
+     * @returns {Promise<Array<object>|null>} Rows, or null when the ADS could not be read.
+     */
+    async function fetchInstallLogRows(type, name) {
+        try {
+            try { localStorage.removeItem(`axi_${INSTALL_LOG_ADS}__v2`); } catch (e) { }
+            const list = await getList(INSTALL_LOG_ADS, "", "", 1, 0);
+            if (!Array.isArray(list)) return null;
+            const t = String(type).toLowerCase();
+            const n = String(name).trim().toLowerCase();
+            return list.filter(r => r && String(r.product_type || "").toLowerCase() === t && String(r.product_name || "").trim().toLowerCase() === n);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    /**
+     * Puts the lock up for a queued install (or restores a stored one) and starts watching for the result.
+     * @param {object} info - requestId, type (queue type), directory, version, startedAt (ms), logCount (rows before).
+     * @returns {void}
+     */
+    function showInstallLock(info) {
+        if (installLock) hideInstallLock();
+        try { localStorage.setItem(getInstallLockKey(), JSON.stringify(info)); } catch (e) { }
+        if (!document.getElementById("axi-lock-styles")) {
+            const style = document.createElement("style");
+            style.id = "axi-lock-styles";
+            style.textContent = INSTALL_LOCK_CSS;
+            document.head.appendChild(style);
+        }
+        try { if (typeof closeInstallModal === "function") closeInstallModal(true); } catch (e) { }
+
+        const mk = (tag, cls, text) => {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        };
+        const label = getCommandSettingLabel(info.type === "productversion" ? "product" : info.type);
+        const root = mk("div", "axi-lock-root");
+        root.dataset.state = "running";
+        if (isArabicUi()) root.dir = "rtl";
+        const card = mk("div", "axi-lock-card");
+        card.setAttribute("role", "alertdialog");
+        card.setAttribute("aria-modal", "true");
+        card.tabIndex = -1;
+        const head = mk("div", "axi-lock-head");
+        head.appendChild(mk("span", "axi-lock-spin"));
+        const title = mk("h2", "axi-lock-title", `Installing ${label}`);
+        title.id = "axi-lock-title";
+        card.setAttribute("aria-labelledby", title.id);
+        head.appendChild(title);
+        const sub = mk("p", "axi-lock-sub");
+        sub.appendChild(mk("span", "axi-lock-name", info.directory));
+        if (info.version) sub.appendChild(mk("span", "axi-lock-ver", info.version));
+        const meta = mk("p", "axi-lock-meta", "");
+        const msg = mk("p", "axi-lock-msg", "You can keep working when it finishes. This page stays locked until then.");
+        const live = mk("div", "axi-lock-sr");
+        live.setAttribute("aria-live", "polite");
+        live.textContent = `Installing ${label} ${info.directory}. The app is locked until it finishes.`;
+        const foot = mk("div", "axi-lock-foot");
+        foot.hidden = true;
+        const checkBtn = mk("button", "axi-lock-btn", "Check again");
+        checkBtn.type = "button";
+        const unlockBtn = mk("button", "axi-lock-btn axi-lock-btn-primary", "Unlock");
+        unlockBtn.type = "button";
+        foot.appendChild(checkBtn);
+        foot.appendChild(unlockBtn);
+        [head, sub, meta, msg, foot, live].forEach(n => card.appendChild(n));
+        root.appendChild(card);
+        document.body.appendChild(root);
+
+        const started = new Date(info.startedAt || Date.now());
+        const paintMeta = () => {
+            const secs = Math.max(0, Math.floor((Date.now() - started.getTime()) / 1000));
+            const elapsed = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
+            meta.textContent = `Started ${started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${elapsed} elapsed`;
+            if (root.dataset.state === "running" && Date.now() - started.getTime() > INSTALL_LOCK_SLOW_MS && foot.hidden) {
+                msg.textContent = "This is taking longer than expected. Check again, or unlock if you know the installation has ended.";
+                foot.hidden = false;
+            }
+        };
+        paintMeta();
+
+        // Nothing behind the overlay may take input: keys are swallowed here (window capture runs first),
+        // Tab stays on the card's buttons, and focus is pulled out of any iframe
+        const onKey = (e) => {
+            if (e.key === "Tab") {
+                const f = Array.from(card.querySelectorAll("button")).filter(b => b.offsetParent !== null);
+                if (f.length === 0) { e.preventDefault(); card.focus(); }
+                else if (!card.contains(document.activeElement) || document.activeElement === card) { e.preventDefault(); f[0].focus(); }
+                else if (e.shiftKey && document.activeElement === f[0]) { e.preventDefault(); f[f.length - 1].focus(); }
+                else if (!e.shiftKey && document.activeElement === f[f.length - 1]) { e.preventDefault(); f[0].focus(); }
+                e.stopImmediatePropagation();
+                return;
+            }
+            if ((e.key === "Enter" || e.key === " ") && card.contains(e.target) && e.target.tagName === "BUTTON") return;
+            e.preventDefault();
+            e.stopImmediatePropagation();
+        };
+        const onFocus = (e) => { if (!card.contains(e.target)) { e.stopImmediatePropagation(); card.focus(); } };
+        const pullFocus = () => {
+            try {
+                const active = document.activeElement;
+                if (active && active.tagName === "IFRAME") {
+                    try { const inner = active.contentDocument && active.contentDocument.activeElement; if (inner && inner.blur) inner.blur(); } catch (e) { }
+                    active.blur();
+                }
+            } catch (e) { }
+            if (!card.contains(document.activeElement)) card.focus();
+        };
+        window.addEventListener("keydown", onKey, true);
+        window.addEventListener("keypress", onKey, true);
+        document.addEventListener("focusin", onFocus, true);
+
+        const lock = { info, root, card, title, msg, foot, live, timers: [], done: false };
+        lock.timers.push(setInterval(() => { paintMeta(); pullFocus(); }, 1000));
+        lock.timers.push(setInterval(() => checkInstallLogForResult(), INSTALL_LOCK_POLL_MS));
+        lock.cleanup = () => {
+            lock.timers.forEach(t => clearInterval(t));
+            window.removeEventListener("keydown", onKey, true);
+            window.removeEventListener("keypress", onKey, true);
+            document.removeEventListener("focusin", onFocus, true);
+            if (root.parentNode) root.parentNode.removeChild(root);
+        };
+        checkBtn.addEventListener("click", () => checkInstallLogForResult(true));
+        unlockBtn.addEventListener("click", () => hideInstallLock());
+        installLock = lock;
+        pullFocus();
+    }
+
+    /**
+     * Takes the lock down and forgets it.
+     * @returns {void}
+     */
+    function hideInstallLock() {
+        try { localStorage.removeItem(getInstallLockKey()); } catch (e) { }
+        if (!installLock) return;
+        installLock.cleanup();
+        installLock = null;
+        // the install list and the installed products page read fresh data next time
+        installedProductsCache = null;
+    }
+
+    /**
+     * Shows the install result on the lock; it unlocks when the user clicks Continue.
+     * @param {boolean} ok - The install succeeded.
+     * @param {string} [detail] - Reason of a failure.
+     * @returns {void}
+     */
+    function finishInstallLock(ok, detail) {
+        const lock = installLock;
+        if (!lock || lock.done) return;
+        lock.done = true;
+        try { localStorage.removeItem(getInstallLockKey()); } catch (e) { }
+        const label = getCommandSettingLabel(lock.info.type === "productversion" ? "product" : lock.info.type);
+        lock.root.dataset.state = ok ? "ok" : "failed";
+        lock.root.style.cursor = "default";
+        lock.title.textContent = ok ? `${label} installed` : `${label} installation failed`;
+        lock.msg.textContent = ok ? "The installation finished. You can keep working." : (detail || "The installation failed. See the notification for the reason.");
+        lock.live.textContent = lock.title.textContent + ". " + lock.msg.textContent;
+        lock.foot.hidden = false;
+        lock.foot.textContent = "";
+        // The result stays until the user moves on
+        const continueBtn = document.createElement("button");
+        continueBtn.type = "button";
+        continueBtn.className = "axi-lock-btn axi-lock-btn-primary";
+        continueBtn.textContent = "Continue";
+        continueBtn.addEventListener("click", () => hideInstallLock());
+        lock.foot.appendChild(continueBtn);
+        continueBtn.focus();
+    }
+
+    /**
+     * Looks in the install log for a result newer than the lock (a row more than there were when it was locked).
+     * @param {boolean} [userAsked=false] - From "Check again": says so when nothing is found yet.
+     * @returns {Promise<void>}
+     */
+    async function checkInstallLogForResult(userAsked = false) {
+        const lock = installLock;
+        if (!lock || lock.done || typeof lock.info.logCount !== "number") {
+            if (userAsked && lock && !lock.done) lock.msg.textContent = "The installation is still running.";
+            return;
+        }
+        const rows = await fetchInstallLogRows(lock.info.type, lock.info.directory);
+        if (installLock !== lock || lock.done) return;
+        if (rows && rows.length > lock.info.logCount) {
+            const status = String(rows[0].installation_status || "").trim().toLowerCase();
+            finishInstallLock(status === "installed", rows[0].installation_remarks || "");
+            return;
+        }
+        if (userAsked) lock.msg.textContent = "The installation is still running.";
+    }
+
+    /**
+     * SignalR handler: "Install Success -  <Type> <package>" / "Install Failed - <Type> <package>" for the locked package.
+     * @param {string} message - "<id>♠*♠<json array>" as the notification hub sends it.
+     * @returns {void}
+     */
+    function onInstallResultMessage(message) {
+        const lock = installLock;
+        if (!lock || lock.done || typeof message !== "string") return;
+        let items;
+        try { items = JSON.parse(message.indexOf("♠*♠") > -1 ? message.split("♠*♠")[1] : message); } catch (e) { return; }
+        (Array.isArray(items) ? items : [items]).some(n => {
+            if (!n || !/^Axi(Export|Import)Package$/i.test(String(n.notifytype || ""))) return false;
+            const title = String(n.title || "").replace(/\s+/g, " ").trim().toLowerCase();
+            const pkg = String(lock.info.directory || "").trim().toLowerCase();
+            const ok = title.startsWith("install success");
+            if (!(ok || title.startsWith("install failed")) || !pkg || !title.endsWith(" " + pkg)) return false;
+            finishInstallLock(ok, n.message || "");
+            return true;
+        });
+    }
+
+    /**
+     * Hooks the install result handler onto the shell's notification hub (Js/AxNotifications.js creates it later),
+     * and restores a lock saved before a reload.
+     * @returns {void}
+     */
+    function initInstallLock() {
+        let stored = null;
+        try { stored = JSON.parse(localStorage.getItem(getInstallLockKey()) || "null"); } catch (e) { }
+        if (stored && stored.directory) {
+            showInstallLock(stored);
+            checkInstallLogForResult();
+        }
+        let tries = 0;
+        const hook = setInterval(() => {
+            const svc = window.signalrServiceinit || (top && top.signalrServiceinit);
+            const hub = svc && svc.hubConnection;
+            if (hub && typeof hub.on === "function") {
+                clearInterval(hook);
+                hub.on("ReceiveNotification", onInstallResultMessage);
+                if (typeof hub.onreconnected === "function") hub.onreconnected(() => checkInstallLogForResult());
+            } else if (++tries > 120) {
+                clearInterval(hook);
+            }
+        }, 500);
+    }
+    // after the IIFE has finished, so every helper it uses is defined
+    setTimeout(initInstallLock, 0);
 
     // function getType(axDatasourceKey, text, paramValuesCsv, tokens, commandConfig) {
     //     const paramList = paramValuesCsv?.split(",").map(v => v.trim().toLowerCase()).filter(Boolean);
