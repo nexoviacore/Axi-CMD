@@ -282,12 +282,7 @@ INSERT INTO axi_commands
 SELECT 10, 'Install', '', 'T' WHERE NOT EXISTS (SELECT 1 FROM axi_commands WHERE cmdtoken = 10)
 >>
 
--- old code: block markers left out so the installer cannot pick it up
--- INSERT INTO axi_command_prompts
--- (id, cmdtoken, wordpos, prompt, promptsource, promptparams, promptvalues, props, extraparams, requesturl)
--- SELECT '6474ef01-1554-4dd7-be1b-c41c8cdee0f4'::uuid, 10, 2, 'object type', NULL, NULL, 'Product,Plugin,ChangeRequest', NULL, NULL, NULL WHERE NOT EXISTS (SELECT 1 FROM axi_command_prompts WHERE cmdtoken = 10 AND wordpos = 2)
-
--- new code: the product option is named ProductVersion (the type sent to the APIs and the queue stays "product")
+-- The product option is named ProductVersion (the type sent to the APIs and the queue stays "product")
 <<
 INSERT INTO axi_command_prompts
 (id, cmdtoken, wordpos, prompt, promptsource, promptparams, promptvalues, props, extraparams, requesturl)

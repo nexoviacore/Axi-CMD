@@ -8381,9 +8381,7 @@ if (typeof document !== "undefined") {
         const keepStructName = isStructRow
             && getTargetEntityMatches(foundObj.caption).filter(d => areTypesMatching(d.stype || d.STYPE, foundObj.stype)).length > 1;
 
-        // old code
-        // if (suggestion.includes("(") && suggestion.includes(")") && !isAdsValue && !isValueToken && !keepStructName) {
-        // new code: install directory and version names keep their brackets
+        // Install directory and version names keep their brackets
         if (suggestion.includes("(") && suggestion.includes(")") && !isAdsValue && !isValueToken && !keepStructName && commandGroup !== "install") {
             const lastBracketIndex = suggestion.lastIndexOf("(");
 
@@ -8401,9 +8399,7 @@ if (typeof document !== "undefined") {
 
         }
 
-        // old code
-        // if (displayName.includes("[") && displayName.includes("]") && !isAdsValue) {
-        // new code: install directory and version names keep their brackets
+        // Install directory and version names keep their brackets
         if (displayName.includes("[") && displayName.includes("]") && !isAdsValue && commandGroup !== "install") {
             const lastBracketIndex = suggestion.lastIndexOf("[");
             const text = suggestion.substring(0, lastBracketIndex).trim();
@@ -12787,9 +12783,7 @@ if (typeof document !== "undefined") {
     // ---------------------------------------------------------------------------------------------------------
     // Configure Product / Plugin / ChangeRequest (prompt_option_type 'commandsetting')
     // ---------------------------------------------------------------------------------------------------------
-    // old code
-    // const COMMAND_SETTING_LABELS = { product: "Product", plugin: "Plugin", changerequest: "Change Request" };
-    // new code: the product type is named "Product Version" in the palette (install); the stored type stays "product"
+    // The product type is named "Product Version" in the palette (install); the stored type stays "product"
     const COMMAND_SETTING_LABELS = { product: "Product Version", plugin: "Plugin", changerequest: "Change Request" };
     const commandSettingSavedCache = {};   // type -> { t, v } ; v = { accountname, reponame } or null when the GET failed
     const commandSettingPending = {};      // type -> true while a GET is running
@@ -13261,15 +13255,11 @@ if (typeof document !== "undefined") {
     // axi_git_directories / axi_git_versions in the prompt rows are markers resolved here, never sent to the ADS.
     // The pure helpers (tokenizer, validation, cache, payload) are mirrored in tests/axi-install-command.test.js.
     // ---------------------------------------------------------------------------------------------------------
-    // old code
-    // const AXI_INSTALL_QUEUE_NAME = "AxiInstallQueue";
-    // new code: queue the AxiInstallConsumerPackage consumer listens on
+    // Queue the AxiInstallConsumerPackage consumer listens on
     const AXI_INSTALL_QUEUE_NAME = "axiinstallpackagesqueue";
     const AXI_INSTALL_QUEUE_OK = "QUEUEDATAINSERTEDSUCESSFULLY";
     const INSTALL_DEFAULT_VERSION = "Latest";   // sent when the command has no version
-    // old code
-    // const INSTALL_TYPES = { product: "product", plugin: "plugin", changerequest: "changerequest" };
-    // new code: "productversion" is the typed word; "product" is kept so saved favourites / history and the
+    // "productversion" is the typed word; "product" is kept so saved favourites / history and the
     // modal's re-check (which rebuilds the words from ctx.type) still resolve. Both map to managerType "product".
     const INSTALL_TYPES = { productversion: "product", product: "product", plugin: "plugin", changerequest: "changerequest" };
     const INSTALL_TYPES_TEXT = "productversion, plugin or changerequest";
@@ -13340,9 +13330,6 @@ if (typeof document !== "undefined") {
     function validateInstallArgs(words, directories) {
         const fail = (message) => ({ ok: false, message, directory: "", version: "" });
         const list = Array.isArray(directories) ? directories : [];
-        // old code
-        // if (!words || words.length < 2 || !getInstallManagerType(words[1])) return fail("Install expects product, plugin or changerequest");
-        // new code
         if (!words || words.length < 2 || !getInstallManagerType(words[1])) return fail(`Install expects ${INSTALL_TYPES_TEXT}`);
         const dirWord = words[2] === undefined || words[2] === null ? "" : String(words[2]).trim();
         if (!dirWord) return fail("Directory is required");
@@ -13355,14 +13342,7 @@ if (typeof document !== "undefined") {
                 ? "Only a directory and a version are expected after the type"
                 : `'${dir.name}' has no versions, only the directory is expected after the type`);
         }
-        // old code
-        // if (versions.length === 0) return { ok: true, message: "", directory: dir.name, version: "" };
-        // const verWord = words[3] === undefined || words[3] === null ? "" : String(words[3]).trim();
-        // if (!verWord) return fail(`Version is required for '${dir.name}'`);
-        // const ver = versions.find(v => String(v).toLowerCase() === verWord.toLowerCase());
-        // if (!ver) return fail(`Version '${verWord}' was not found for '${dir.name}'`);
-        // return { ok: true, message: "", directory: dir.name, version: ver };
-        // new code: a directory without versions in the AxiGitAPI answer is installed as Latest (versionDefaulted says so,
+        // A directory without versions in the AxiGitAPI answer is installed as Latest (versionDefaulted says so,
         // the typed command had no version word); a directory with versions needs one of them
         if (versions.length === 0) return { ok: true, message: "", directory: dir.name, version: INSTALL_DEFAULT_VERSION, versionDefaulted: true };
         const verWord = words[3] === undefined || words[3] === null ? "" : String(words[3]).trim();
@@ -13421,11 +13401,9 @@ if (typeof document !== "undefined") {
      */
     function getInstallDirsErrorText(type, message, status) {
         const text = String(message || "Could not load the directories").trim();
-        // old code
-        // return status === 404 ? `${text} Run configure ${type} <account> <repo> to change it.` : text;
-        // new code: the repository is no longer set from the palette (configure product / plugin / changerequest was removed)
+        // The repository is no longer set from the palette (configure product / plugin / changerequest was removed)
         // return status === 404 ? `${text} Ask your administrator to check the ${getCommandSettingLabel(type)} repository.` : text;
-        // new code: 401 = GitHub rejected the PAT (gittoken) sent with the call
+        // 401 = GitHub rejected the PAT (gittoken) sent with the call
         if (status === 401) return `GitHub rejected the Git token (PAT) for ${getCommandSettingLabel(type)}. Ask your administrator to update it.`;
         return status === 404 ? `${text} Ask your administrator to check the ${getCommandSettingLabel(type)} repository.` : text;
     }
@@ -13447,9 +13425,7 @@ if (typeof document !== "undefined") {
      * @returns {string} Message.
      */
     function getInstallRepoNotSetText(type) {
-        // old code
-        // return `Repository not set for ${getCommandSettingLabel(type)}. Ask your administrator to set it.`;
-        // new code: marked as a palette message (see isSystemMessage)
+        // Marked as a palette message (see isSystemMessage)
         return axiStatusMsg(`Repository not set for ${getCommandSettingLabel(type)}. Ask your administrator to set it.`);
     }
 
@@ -13495,22 +13471,7 @@ if (typeof document !== "undefined") {
      * @returns {object} Payload.
      */
     function buildInstallPayload(p) {
-        // old code
-        // return {
-        //     action: "install",
-        //     requestId: p.requestId || "",
-        //     type: p.type,
-        //     account: p.account,
-        //     repo: p.repo,
-        //     managerType: p.type,
-        //     directory: p.directory,
-        //     version: p.version || "",
-        //     commitSha: p.commitSha || "",
-        //     appname: p.appname,
-        //     username: p.username,
-        //     requestedOn: p.requestedOn || (p.now instanceof Date ? p.now : new Date()).toISOString()
-        // };
-        // new code: field names the install consumer reads (appName, packageName, packageVersion, requestedBy, requestId)
+        // Field names the install consumer reads (appName, packageName, packageVersion, requestedBy, requestId)
         // return {
         //     action: "install",
         //     requestId: p.requestId || "",
@@ -13525,26 +13486,9 @@ if (typeof document !== "undefined") {
         //     requestedBy: p.username,
         //     requestedOn: p.requestedOn || (p.now instanceof Date ? p.now : new Date()).toISOString()
         // };
-        // new code: the consumer reuses the caller's ARM session (ARMSessionId) and clones with the configured PAT,
+        // The consumer reuses the caller's ARM session (ARMSessionId) and clones with the configured PAT,
         // so account / repo are sent as gitaccountname / gitrepository together with gittoken
-        // old code: type / managerType went to the queue as the stored type ("product" for ProductVersion)
-        // return {
-        //     action: "install",
-        //     requestId: p.requestId || "",
-        //     ARMSessionId: p.armSessionId || "",
-        //     type: p.type,
-        //     gitaccountname: p.account,
-        //     gitrepository: p.repo,
-        //     gittoken: p.token || "",
-        //     managerType: p.type,
-        //     packageName: p.directory,
-        //     packageVersion: p.version || "",
-        //     commitSha: p.commitSha || "",
-        //     appName: p.appname,
-        //     requestedBy: p.username,
-        //     requestedOn: p.requestedOn || (p.now instanceof Date ? p.now : new Date()).toISOString()
-        // };
-        // new code: the queue gets the ProductVersion name, "productversion", in type and managerType. Only the queue
+        // The queue gets the ProductVersion name, "productversion", in type and managerType. Only the queue
         // payload is renamed: the settings lookup and AxiGit listdirectories still use the stored type "product".
         const queueType = String(p.type || "").toLowerCase() === "product" ? "productversion" : p.type;
         return {
@@ -13571,9 +13515,7 @@ if (typeof document !== "undefined") {
      * @returns {object} Request body.
      */
     function buildInstallQueueBody(payload) {
-        // old code
-        // return { queuename: AXI_INSTALL_QUEUE_NAME, queuedata: JSON.stringify(payload), queuejson: payload, trace: false };
-        // new code: queuejson is dropped; the payload goes only as the queuedata string
+        // queuejson is dropped; the payload goes only as the queuedata string
         return { queuename: AXI_INSTALL_QUEUE_NAME, queuedata: JSON.stringify(payload), trace: false };
     }
 
@@ -13589,7 +13531,7 @@ if (typeof document !== "undefined") {
         if (ok && body.indexOf(AXI_INSTALL_QUEUE_OK) !== -1) return { success: true, message: "" };
         let obj = null;
         try { obj = JSON.parse(body); } catch (e) { }
-        // new code: ARM's response filter answers {"result":{"message":"queue Inserted Successfully","success":true}}
+        // ARM's response filter answers {"result":{"message":"queue Inserted Successfully","success":true}}
         const wrapped = (obj && typeof obj === "object" && obj.result && typeof obj.result === "object") ? obj.result : null;
         if (ok && ((wrapped && wrapped.success === true) || (obj && typeof obj === "object" && obj.success === true))) return { success: true, message: "" };
         if (wrapped) obj = wrapped;
@@ -13630,9 +13572,7 @@ if (typeof document !== "undefined") {
     function refreshInstallSuggestions() {
         try {
             if (installModal) return;
-            // old code
-            // if (!megaDropdown || getComputedStyle(megaDropdown).display === "none") return;
-            // new code: the dropdown was closed while loading (Esc, click away): drop the "Loading..." hint, which would
+            // The dropdown was closed while loading (Esc, click away): drop the "Loading..." hint, which would
             // otherwise stay until the next keystroke
             if (!megaDropdown || getComputedStyle(megaDropdown).display === "none") {
                 if (hintDiv && hintDiv.textContent === hintText("Loading") + "...") hintDiv.textContent = "";
@@ -13673,9 +13613,7 @@ if (typeof document !== "undefined") {
                 if (res.ok) {
                     const data = await res.json();
                     const props = readCommandSettingProps(data && (data.properties || data.Properties));
-                    // old code
-                    // if (props.accountname && props.reponame) value = { account: props.accountname, repo: props.reponame };
-                    // new code: the PAT is kept with the repo, in memory only (never in localStorage)
+                    // The PAT is kept with the repo, in memory only (never in localStorage)
                     if (props.accountname && props.reponame) value = { account: props.accountname, repo: props.reponame, token: props.gittoken };
                 }
             } catch (e) { value = null; }
@@ -13711,26 +13649,18 @@ if (typeof document !== "undefined") {
             const abortCtrl = (typeof AbortController !== "undefined") ? new AbortController() : null;
             const abortTimer = abortCtrl ? setTimeout(() => abortCtrl.abort(), INSTALL_REQUEST_TIMEOUT_MS) : null;
             try {
-                // new code: AxiGit needs the PAT (gittoken) saved for the type; without one the call is not made
+                // AxiGit needs the PAT (gittoken) saved for the type; without one the call is not made
                 const repoInfo = await loadInstallRepo(type);
                 const token = (repoInfo && repoInfo.token) || "";
                 if (!token) throw new Error(getInstallTokenNotSetText(type));
-                // old code
-                // const res = await fetch(`${AxiArmUrl}/AxiGit/api/git/listdirectories`, {
-                // new code
                 const res = await fetch(`${AxiArmUrl}/AxiGitAPI/api/git/listdirectories`, {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     signal: abortCtrl ? abortCtrl.signal : undefined,
-                    // old code
-                    // body: JSON.stringify({ account: account, repo: repo, managerType: type })
-                    // new code
                     body: JSON.stringify({ account: account, repo: repo, managerType: type, token: token })
                 });
                 const text = await res.text();
-                // old code
-                // if (!res.ok) throw new Error(getInstallProblemMessage(res.status, text));
-                // new code: keep the HTTP status, so callers can tell "repository not found" (404) from "GitHub down" (502)
+                // Keep the HTTP status, so callers can tell "repository not found" (404) from "GitHub down" (502)
                 if (!res.ok) {
                     const httpErr = new Error(getInstallProblemMessage(res.status, text));
                     httpErr.status = res.status;
@@ -13747,10 +13677,7 @@ if (typeof document !== "undefined") {
                 return data;
             } catch (err) {
                 const message = (err && err.name === "AbortError") ? "Loading the directories took too long. Please try again." : (err && err.message) || String(err);
-                // old code
-                // installDirsError[key] = { t: Date.now(), message };
-                // throw new Error(message);
-                // new code: the status travels with the error (0 = no HTTP answer: timeout or network)
+                // The status travels with the error (0 = no HTTP answer: timeout or network)
                 const status = (err && err.status) || 0;
                 installDirsError[key] = { t: Date.now(), message, status };
                 const outErr = new Error(message);
@@ -13776,15 +13703,7 @@ if (typeof document !== "undefined") {
         const mem = installDirsCache[key];
         if (mem && (Date.now() - mem.t) < INSTALL_CACHE_TTL_MS) return { loading: false, error: "", data: mem.d };
         const err = installDirsError[key];
-        // old code
-        // if (err && (Date.now() - err.t) < INSTALL_RETRY_MS) return { loading: false, error: err.message, data: null };
-        // if (!installDirsPending[key]) {
-        //     fetchInstallDirectories(type, account, repo).then(refreshInstallSuggestions, (e) => {
-        //         showToast(e.message || "Could not load the directories");
-        //         refreshInstallSuggestions();
-        //     });
-        // }
-        // new code: a "not found" also says how to change the saved repository
+        // A "not found" also says how to change the saved repository
         if (err && (Date.now() - err.t) < INSTALL_RETRY_MS) return { loading: false, error: getInstallDirsErrorText(type, err.message, err.status), data: null };
         if (!installDirsPending[key]) {
             fetchInstallDirectories(type, account, repo).then(refreshInstallSuggestions, (e) => {
@@ -13900,35 +13819,18 @@ if (typeof document !== "undefined") {
         updateDynamicHintFromPrompt(null);
         if (!type || !getAccessPermissions().buildAccess) return [];
 
-        // old code
-        // const repoState = getInstallRepoState(type);
-        // if (repoState.loading) return ["Fetching repository settings..."];
-        // if (!repoState.value) return [`Run configure ${type} <account> <repo> first`];
-        // const { account, repo } = repoState.value;
-        //
-        // const dirsState = getInstallDirsState(type, account, repo);
-        // if (dirsState.loading) return ["Fetching directories..."];
-        // if (dirsState.error) return [`Error: ${dirsState.error}`];
-        // const dirs = (dirsState.data && dirsState.data.directories) || [];
-        // if (dirs.length === 0) return [`No directories found in ${account}/${repo}`];
-        // new code: while the settings / AxiGit directories load, or when they could not be loaded, the hint must
+        // While the settings / AxiGit directories load, or when they could not be loaded, the hint must
         // not say "Ready to Run" (the null prompt above sets it): show "Loading..." while fetching, nothing otherwise
         const repoState = getInstallRepoState(type);
-        // old code: if (repoState.loading) { setInstallLoadingHint(); return ["Fetching repository settings..."]; }
         if (repoState.loading) { setInstallLoadingHint(); return [axiStatusMsg("Fetching repository settings...", "loading")]; }
-        // old code
-        // if (!repoState.value) { hintDiv.textContent = ""; return [`Run configure ${type} <account> <repo> first`]; }
-        // new code: configure product / plugin / changerequest was removed, the repository is set outside the palette
+        // Configure product / plugin / changerequest was removed, the repository is set outside the palette
         if (!repoState.value) { hintDiv.textContent = ""; return [getInstallRepoNotSetText(type)]; }
         const { account, repo } = repoState.value;
 
         const dirsState = getInstallDirsState(type, account, repo);
-        // old code: if (dirsState.loading) { setInstallLoadingHint(); return ["Fetching directories..."]; }
         if (dirsState.loading) { setInstallLoadingHint(); return [axiStatusMsg("Fetching directories...", "loading")]; }
-        // old code: if (dirsState.error) { hintDiv.textContent = ""; return [`Error: ${dirsState.error}`]; }
         if (dirsState.error) { hintDiv.textContent = ""; return [axiStatusMsg(`Error: ${dirsState.error}`)]; }
         const repoDirs = (dirsState.data && dirsState.data.directories) || [];
-        // old code: if (dirs.length === 0) { hintDiv.textContent = ""; return [`No directories found in ${account}/${repo}`]; }
         if (repoDirs.length === 0) { hintDiv.textContent = ""; return [axiStatusMsg(`No directories found in ${account}/${repo}`)]; }
 
         // only what is not installed yet is listed
@@ -13949,18 +13851,14 @@ if (typeof document !== "undefined") {
         }
 
         const dir = dirs.find(d => String(d.name).toLowerCase() === String(words[2]).trim().toLowerCase());
-        // old code
-        // if (!dir) return [];
-        // new code: an unknown directory cannot run, so the hint must not say "Ready to Run" (set by the null prompt above)
+        // An unknown directory cannot run, so the hint must not say "Ready to Run" (set by the null prompt above)
         if (!dir) { hintDiv.textContent = ""; return []; }
         const versions = Array.isArray(dir.versions) ? dir.versions : [];
 
         if (versions.length === 0) {
             // no versions: Go right after the directory, anything else typed is an extra word
             if (words.length === 4 && words[3] === "") { filteredObjects = [goOption]; return [goOption]; }
-            // old code
-            // return [];
-            // new code: extra word after a directory without versions: not runnable, no "Ready to Run"
+            // Extra word after a directory without versions: not runnable, no "Ready to Run"
             hintDiv.textContent = "";
             return [];
         }
@@ -13968,12 +13866,7 @@ if (typeof document !== "undefined") {
             updateDynamicHintFromPrompt({ prompt: "version" });
             const partial = words[3].toLowerCase();
             const names = versions.filter(v => String(v).toLowerCase().startsWith(partial));
-            // old code: the version was optional, so Go was offered before one was typed
-            // if (!partial) {
-            //     filteredObjects = [goOption, ...asObjects(names)];
-            //     return [goOption, ...names];
-            // }
-            // new code: a directory with versions needs one, so only the versions are offered until one is chosen
+            // A directory with versions needs one, so only the versions are offered until one is chosen
             if (partial && versions.some(v => String(v).toLowerCase() === partial)) {
                 // exact match: Go first, the other versions starting with the typed text stay in the list
                 filteredObjects = [goOption, ...asObjects(names)];
@@ -13986,9 +13879,7 @@ if (typeof document !== "undefined") {
             filteredObjects = [goOption];
             return [goOption];
         }
-        // old code
-        // return [];
-        // new code: an invalid version or extra words: not runnable, no "Ready to Run"
+        // An invalid version or extra words: not runnable, no "Ready to Run"
         hintDiv.textContent = "";
         return [];
     }
@@ -14006,9 +13897,6 @@ if (typeof document !== "undefined") {
             showToast(`User '${window.mainUserName}' has no access for command: ${text}`);
             return;
         }
-        // old code
-        // if (!type) { showToast("Install expects product, plugin or changerequest"); reopenPaletteForCommandSetting(); return; }
-        // new code
         if (!type) { showToast(`Install expects ${INSTALL_TYPES_TEXT}`); reopenPaletteForCommandSetting(); return; }
 
         const appname = getProjectName() || "";
@@ -14017,18 +13905,12 @@ if (typeof document !== "undefined") {
         if (!username) { showToast("User session is not available. Username is required."); return; }
 
         const repoInfo = await loadInstallRepo(type);
-        // old code
-        // if (!repoInfo) { showToast(`Run configure ${type} <account> <repo> first`); reopenPaletteForCommandSetting(); return; }
-        // new code
         if (!repoInfo) { showToast(getInstallRepoNotSetText(type)); reopenPaletteForCommandSetting(); return; }
 
         let data;
         try {
             data = await fetchInstallDirectories(type, repoInfo.account, repoInfo.repo);
         } catch (err) {
-            // old code
-            // showToast(err.message || "Could not load the directories");
-            // new code
             showToast(getInstallDirsErrorText(type, err && err.message, err && err.status));
             reopenPaletteForCommandSetting();
             return;
@@ -14047,7 +13929,7 @@ if (typeof document !== "undefined") {
             type: type,
             directory: checked.directory,
             version: checked.version,
-            // new code: the modal re-checks the command as typed, without the Latest added for a missing version
+            // The modal re-checks the command as typed, without the Latest added for a missing version
             versionDefaulted: !!checked.versionDefaulted,
             account: repoInfo.account,
             repo: repoInfo.repo,
@@ -14084,7 +13966,6 @@ if (typeof document !== "undefined") {
     }
 
     // ---- Install progress modal -------------------------------------------------------------------------------
-    // old code
     /* const INSTALL_MODAL_CSS = `
 .axi-install-root{--ai-surface:#ffffff;--ai-ink:#1d2547;--ai-muted:#5b6482;--ai-rule:#dde1eb;--ai-paper:#f4f5f9;--ai-signal:#3f51c2;--ai-signal-tint:#eceffc;--ai-ok:#177a4a;--ai-ok-tint:#e4f4ea;--ai-err:#a3261a;--ai-err-tint:#fcefed;--ai-shadow:0 24px 60px -12px rgba(29,37,71,.35),0 4px 14px rgba(29,37,71,.12);position:fixed;inset:0;z-index:100001;display:flex;align-items:center;justify-content:center;padding:16px;font-family:"Segoe UI",system-ui,-apple-system,"Noto Sans Arabic",sans-serif;color:var(--ai-ink);line-height:1.4}
 :is(html.dark,html.dark-theme,body.dark,body.dark-theme,[data-bs-theme="dark"]) .axi-install-root{--ai-surface:#1e2230;--ai-ink:#e8ebf7;--ai-muted:#9aa3c4;--ai-rule:#2f3652;--ai-paper:#171a26;--ai-signal:#8d9bff;--ai-signal-tint:#262c4d;--ai-ok:#4cc38a;--ai-ok-tint:#16302a;--ai-err:#ff8f80;--ai-err-tint:#3a2224;--ai-shadow:0 24px 60px -12px rgba(0,0,0,.65),0 4px 14px rgba(0,0,0,.4)}
@@ -14158,7 +14039,6 @@ if (typeof document !== "undefined") {
 .axi-install-step[data-state="active"] .axi-install-spin{animation:none;border-color:var(--ai-signal)}
 }
 `; */
-    // new code
     // Follows DESIGN.md ("The Quiet Console"), like the version dialog: a solid sheet over the plain navy scrim, ruled
     // rows, Console Ink for text, done steps and the primary action, Signal Indigo only for the current step and focus.
     const INSTALL_MODAL_CSS = `
@@ -14274,15 +14154,7 @@ if (typeof document !== "undefined") {
         ensureInstallStyles();
 
         const label = getCommandSettingLabel(ctx.type);
-        // old code
-        // const sha7 = ctx.commitSha ? String(ctx.commitSha).slice(0, 7) : "";
-        // const stepLabels = [
-        //     "Checking repository",
-        //     sha7 ? `Resolving version @ ${sha7}` : "Resolving version",
-        //     "Queuing install",
-        //     "Installation started"
-        // ];
-        // new code: three steps; the directory / version re-check is part of "Checking repository"
+        // Three steps; the directory / version re-check is part of "Checking repository"
         const stepLabels = [
             "Checking repository",
             "Queuing install request",
@@ -14312,20 +14184,6 @@ if (typeof document !== "undefined") {
         dialog.tabIndex = -1;
 
         // header
-        // old code
-        // const head = mk("div", "axi-install-head");
-        // const badge = mk("div", "axi-install-badge");
-        // badge.innerHTML = INSTALL_ICON_PACKAGE;
-        // const titles = mk("div", "axi-install-titles");
-        // const title = mk("h2", "axi-install-title", `Installing ${label}`);
-        // title.id = titleId;
-        // const sub = mk("p", "axi-install-sub", `${ctx.directory} · ${ctx.version || "no version"}`);
-        // sub.title = sub.textContent;
-        // titles.appendChild(title);
-        // titles.appendChild(sub);
-        // head.appendChild(badge);
-        // head.appendChild(titles);
-        // new code
         // title, then the directory (Console Ink) and its version (Slate, Bahnschrift), then account/repo; a close icon at the end
         const head = mk("div", "axi-install-head");
         const titles = mk("div", "axi-install-titles");
@@ -14335,9 +14193,6 @@ if (typeof document !== "undefined") {
         const subDir = mk("span", "axi-install-dir", ctx.directory);
         subDir.title = ctx.directory;
         sub.appendChild(subDir);
-        // old code
-        // sub.appendChild(mk("span", "axi-install-ver", ctx.version || "No version"));
-        // new code
         sub.appendChild(mk("span", "axi-install-ver", ctx.version || INSTALL_DEFAULT_VERSION));
         const repoLine = mk("p", "axi-install-repo", `${ctx.account}/${ctx.repo}`);
         titles.appendChild(title);
@@ -14353,7 +14208,7 @@ if (typeof document !== "undefined") {
         // one meter segment per step: Signal Indigo for the current one, Console Ink when done, Error Red when failed
         const meter = mk("div", "axi-install-meter");
         meter.setAttribute("aria-hidden", "true");
-        // new code: the stylesheet lays out four segments; one column per step instead
+        // The stylesheet lays out four segments; one column per step instead
         meter.style.gridTemplateColumns = `repeat(${stepLabels.length},1fr)`;
 
         // body: stepper, error, success
@@ -14363,7 +14218,6 @@ if (typeof document !== "undefined") {
         live.setAttribute("role", "status");
         const steps = mk("ol", "axi-install-steps");
         const labelEls = [];
-        // new code
         const timeEls = [];
         const segEls = [];
         const stepStart = [];
@@ -14377,7 +14231,6 @@ if (typeof document !== "undefined") {
             const labelEl = mk("span", "axi-install-label", text);
             labelEls.push(labelEl);
             li.appendChild(labelEl);
-            // new code
             const timeEl = mk("span", "axi-install-time", "");
             timeEls.push(timeEl);
             li.appendChild(timeEl);
@@ -14397,33 +14250,6 @@ if (typeof document !== "undefined") {
         errorBox.appendChild(errorHead);
         errorBox.appendChild(errorMsg);
 
-        // old code
-        // const success = mk("div", "axi-install-success");
-        // success.hidden = true;
-        // const check = mk("div", "axi-install-check");
-        // check.innerHTML = INSTALL_ICON_BIG_CHECK;
-        // const okTitle = mk("h3", "axi-install-ok-title", "Your installation has started");
-        // const okText = mk("p", "axi-install-ok-text", "You'll get a notification when it finishes.");
-        // const card = mk("dl", "axi-install-card");
-        // const addRow = (k, v, mono) => {
-        //     const dt = mk("dt", "", k);
-        //     card.appendChild(dt);
-        //     const dd = mk("dd", mono ? "axi-install-mono" : "", v);
-        //     dd.title = v;
-        //     card.appendChild(dd);
-        //     return { dt, dd };
-        // };
-        // addRow("Type", label);
-        // addRow("Directory", ctx.directory);
-        // addRow("Version", ctx.version || "no version");
-        // addRow("Repository", `${ctx.account}/${ctx.repo}`);
-        // const commitRow = addRow("Commit", sha7, true);
-        // commitRow.dt.hidden = commitRow.dd.hidden = !sha7;
-        // success.appendChild(check);
-        // success.appendChild(okTitle);
-        // success.appendChild(okText);
-        // success.appendChild(card);
-        // new code
         // success: an info note, then a ruled readout like the version dialog (the header title changes to "... started")
         const success = mk("div", "axi-install-success");
         success.hidden = true;
@@ -14439,14 +14265,7 @@ if (typeof document !== "undefined") {
             card.appendChild(row);
             return { row, dt, dd };
         };
-        // old code
-        // addRow("Directory", ctx.directory);
-        // addRow("Version", ctx.version || "No version", ctx.version ? "axi-install-num" : "");
-        // addRow("Repository", `${ctx.account}/${ctx.repo}`);
-        // const commitRow = addRow("Commit", sha7, "axi-install-code");
-        // commitRow.row.hidden = !sha7;
-        // addRow("Request", String(m.requestId).slice(0, 8), "axi-install-code");
-        // new code: no Commit and Request rows (both are still sent in the payload)
+        // No Commit and Request rows (both are still sent in the payload)
         // addRow("Directory", ctx.directory);
         // the row is named after the manager type (Product Version / Plugin / Change Request) instead of "Directory"
         addRow(label, ctx.directory);
@@ -14491,7 +14310,6 @@ if (typeof document !== "undefined") {
 
         const setStep = (i, state) => {
             stepEls[i].dataset.state = state;
-            // new code
             segEls[i].dataset.state = state;
             if (state === "active") stepStart[i] = Date.now();
             timeEls[i].textContent = (state === "done" || state === "error") && stepStart[i]
@@ -14559,10 +14377,7 @@ if (typeof document !== "undefined") {
             doneBtn.hidden = false;
             countdown.hidden = false;
             bar.hidden = false;
-            // old code
-            // live.textContent = "Your installation has started. You'll get a notification when it finishes.";
-            // title.textContent = `${label} installation started`;
-            // new code: the request is queued; the installation itself is reported by the notification
+            // The request is queued; the installation itself is reported by the notification
             live.textContent = "Your installation request is queued. You'll get a notification when it finishes.";
             title.textContent = `${label} installation request queued`;
             doneBtn.focus();
@@ -14594,20 +14409,6 @@ if (typeof document !== "undefined") {
             retryBtn.focus();
         };
 
-        // old code
-        // // the commit of the fresh listing replaces the one seen when the command was typed
-        // const setSha = (sha) => {
-        //     ctx.commitSha = sha || "";
-        //     const short = ctx.commitSha.slice(0, 7);
-        //     stepLabels[1] = short ? `Resolving version @ ${short}` : "Resolving version";
-        //     labelEls[1].textContent = stepLabels[1];
-        //     commitRow.dd.textContent = short;
-        //     commitRow.dd.title = short;
-        //     // old code
-        //     // commitRow.dt.hidden = commitRow.dd.hidden = !short;
-        //     // new code
-        //     commitRow.row.hidden = !short;
-        // };
         const waitAtLeast = (promise, ms) => Promise.all([promise, delay(ms)]).then(r => r[0]);
         const failStep = (i, message, resumeFrom) => {
             m.resumeFrom = resumeFrom;
@@ -14624,17 +14425,11 @@ if (typeof document !== "undefined") {
                     fresh = await waitAtLeast(fetchInstallDirectories(ctx.type, ctx.account, ctx.repo, true), INSTALL_STEP_MIN_MS);
                 } catch (err) {
                     if (m.closed) return;
-                    // old code
-                    // failStep(0, (err && err.message) || "Could not check the repository", 0);
-                    // new code
                     failStep(0, getInstallDirsErrorText(ctx.type, (err && err.message) || "Could not check the repository", err && err.status), 0);
                     return;
                 }
                 if (m.closed) return;
-                // old code
-                // m.fresh = fresh;
-                // setStep(0, "done");
-                // new code: the directory / version re-check and the fresh commit belong to this step now
+                // The directory / version re-check and the fresh commit belong to this step now
                 m.fresh = fresh;
                 const words = ["install", ctx.type, ctx.directory];
                 if (ctx.version && !ctx.versionDefaulted) words.push(ctx.version);
@@ -14646,29 +14441,12 @@ if (typeof document !== "undefined") {
                 ctx.commitSha = (m.fresh && m.fresh.commitSha) || ctx.commitSha || "";
                 setStep(0, "done");
             }
-            // old code
-            // if (from <= 1) {
-            //     setStep(1, "active");
-            //     const words = ["install", ctx.type, ctx.directory];
-            //     if (ctx.version) words.push(ctx.version);
-            //     const checked = validateInstallArgs(words, m.fresh && m.fresh.directories);
-            //     await delay(INSTALL_STEP_MIN_MS);
-            //     if (m.closed) return;
-            //     if (!checked.ok) {
-            //         failStep(1, `The repository changed since the command was typed. ${checked.message}`, 0);
-            //         return;
-            //     }
-            //     setSha(m.fresh.commitSha);
-            //     setStep(1, "done");
-            // }
-            // setStep(2, "active");
-            // setStep(3, "pending");
-            // new code: step 2 is the queue call, step 3 the queued confirmation
+            // Step 2 is the queue call, step 3 the queued confirmation
             setStep(1, "active");
             setStep(2, "pending");
             m.inflight = true;
             xBtn.disabled = true;
-            // new code: the ARM session (read fresh, it can be renewed) and the PAT saved for the type travel in the payload
+            // The ARM session (read fresh, it can be renewed) and the PAT saved for the type travel in the payload
             const armAuth = await getArmAuth(true);
             const repoInfo = await loadInstallRepo(ctx.type);
             const armSessionId = (armAuth && armAuth.sessionId) || "";
@@ -14682,16 +14460,12 @@ if (typeof document !== "undefined") {
             }
             const result = await waitAtLeast(pushInstallToQueue(buildInstallPayload({
                 requestId: m.requestId,
-                // new code
                 armSessionId: armSessionId,
                 token: gitToken,
                 type: ctx.type,
                 account: ctx.account,
                 repo: ctx.repo,
                 directory: ctx.directory,
-                // old code
-                // version: ctx.version,
-                // new code
                 version: ctx.version || INSTALL_DEFAULT_VERSION,
                 commitSha: ctx.commitSha,
                 appname: ctx.appname,
@@ -14701,17 +14475,6 @@ if (typeof document !== "undefined") {
             m.inflight = false;
             xBtn.disabled = false;
             if (m.closed) return;
-            // old code
-            // if (!result.success) {
-            //     failStep(2, result.message, 2);
-            //     return;
-            // }
-            // setStep(2, "done");
-            // setStep(3, "active");
-            // await delay(INSTALL_STEP_MIN_MS);
-            // if (m.closed) return;
-            // setStep(3, "done");
-            // new code
             if (!result.success) {
                 failStep(1, result.message, 1);
                 return;
