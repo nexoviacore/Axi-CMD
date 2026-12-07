@@ -2888,6 +2888,8 @@ if (typeof document !== "undefined") {
         else {
             setCommandRoutes(input.value.trim(), targetUrl);
             top.window.LoadIframe(targetUrl);
+            // #345: SDK "Axpert Data Sources" <name> opens here, not through handleViewSourceAds
+            if (isEdit && transId.toLowerCase() === "b_sql") dropEditCacheAfterLoad("b_sql");
         }
     }
 
@@ -8566,12 +8568,10 @@ if (typeof document !== "undefined") {
 
 
 
-    // ---- Direct call to the ARM AxList API --------------------------------------------------------------------
-    // The palette calls {armUrl}/AxList/api/v1/AxList itself, with the ARM session id and bearer token that the
-    // Axpert session keeps in its global variables (ARM_SessionId / ARM_Token, read through
-    // axinterface.aspx/GetGlobalVar). That saves the hop through AxPEG.aspx. Anything that goes wrong (no URL, no
-    // token, 401 because the token expired, network/CORS error, a non-OK answer) falls back to the old route
-    // through window.GetDataFromAxList, which renews the ARM session on the server.
+    // ---- Direct call to the ARM AxList API (not used) ---------------------------------------------------------
+    // Lists are no longer loaded from {armUrl}/AxList/api/v1/AxList by the palette: getAxListAsync always goes
+    // through the Axpert server (getAxListViaServer -> GetDataFromAxList -> AxPEG.aspx -> ARM AxList), which keeps
+    // the ARM session itself. callArmAxListDirect and the ARM_SessionId / ARM_Token lookup below are unused.
     let armAuthCache = null;            // { sessionId, token }
     let lastDirectFailToast = 0;        // when the "could not reach the data service" toast was last shown
     let armDirectDisabledUntil = 0;    // after a network/CORS failure the direct route rests for a while
@@ -8782,8 +8782,8 @@ if (typeof document !== "undefined") {
     }
 
     /**
-     * Asynchronously fetches list data: straight from the ARM AxList API when possible, otherwise through the
-     * Axpert server (AxPEG.aspx GetDataFromAxList).
+     * Asynchronously fetches list data through the Axpert server (AxPEG.aspx GetDataFromAxList), which calls
+     * the ARM AxList API; the palette does not call ARM AxList directly.
      * @async
      * @param {object} data - Request payload data.
      * @returns {Promise<object>} Server response data.
@@ -12137,9 +12137,31 @@ if (typeof document !== "undefined") {
         // setCommandRoutes(input.value.trim(), targetUrl);
 
         window.LoadIframe(targetUrl);
+        dropEditCacheAfterLoad(transId);
 
         // }
 
+    }
+
+    /**
+     * #345: an edit load caches the form's HTML with its edit-only locks (b_sql: Name/Category), and New on the list
+     * would rebuild from it. Once the load has listed transId in originaltrIds, drop it so LoadIframe builds New fresh.
+     * shortcut: waits at most 15s for the cache write; a slower load would still leave the locked cache in use.
+     * @param {string} transId - Transaction structure ID.
+     * @returns {void}
+     */
+    function dropEditCacheAfterLoad(transId) {
+        // the product keys originaltrIds by the lower-cased app URL
+        const storageKey = `originaltrIds-${getAppBaseUrl().toLowerCase()}`;
+        let tries = 0;
+        const timer = setInterval(() => {
+            if ((localStorage.getItem(storageKey) || "").includes(`"${transId}"`)) {
+                setEditSessionState(transId);
+                clearInterval(timer);
+            } else if (++tries >= 75) {
+                clearInterval(timer);
+            }
+        }, 200);
     }
 
     /**
