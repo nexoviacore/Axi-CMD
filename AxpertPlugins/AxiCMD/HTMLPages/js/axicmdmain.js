@@ -13270,6 +13270,10 @@ if (typeof document !== "undefined") {
     const installRepoCache = {};     // type -> { t, v } ; v = { account, repo } or null (not configured / GET failed)
     const installRepoPending = {};   // type -> Promise while the CommandSettings GET runs (shared by every caller)
     let installModal = null;         // the open progress modal, if any
+    const INSTALLED_PRODUCTS_ADS = "axi_installed_products";
+    const INSTALLED_PRODUCTS_TTL_MS = 60 * 1000;
+    let installedProductsCache = null;     // { t, d } ; d = rows of axi_installed_products
+    let installedProductsPending = null;   // Promise while the ADS call runs
 
     /**
      * Splits an install command into words. A double-quoted text is one word and the quotes are removed,
@@ -13594,6 +13598,7 @@ if (typeof document !== "undefined") {
         Object.keys(installDirsCache).forEach(k => { if (k.indexOf(prefix) === 0) delete installDirsCache[k]; });
         Object.keys(installDirsError).forEach(k => { if (k.indexOf(prefix) === 0) delete installDirsError[k]; });
         if (type) delete installRepoCache[type]; else Object.keys(installRepoCache).forEach(k => delete installRepoCache[k]);
+        installedProductsCache = null;
         try {
             const drop = [];
             for (let i = 0; i < localStorage.length; i++) {
@@ -13780,6 +13785,86 @@ if (typeof document !== "undefined") {
     }
 
     /**
+     * Rows of the axi_installed_products ADS (product_name, product_version, product_type), read from the server.
+     * getList's localStorage copy is dropped first: installs finish in the background, so a 30-minute copy would be stale.
+     * A failed call gives no rows, so the install list is then shown unfiltered.
+     * @async
+     * @returns {Promise<Array<object>>} Installed rows.
+     */
+    function fetchInstalledProducts() {
+        if (installedProductsPending) return installedProductsPending;
+        installedProductsPending = (async () => {
+            let rows = [];
+            try {
+                try { localStorage.removeItem(`axi_${INSTALLED_PRODUCTS_ADS}__v2`); } catch (e) { }
+                const list = await getList(INSTALLED_PRODUCTS_ADS, "", "", 1, 0);
+                rows = Array.isArray(list) ? list : [];
+            } catch (e) { }
+            installedProductsCache = { t: Date.now(), d: rows };
+            installedProductsPending = null;
+            return rows;
+        })();
+        return installedProductsPending;
+    }
+
+    /**
+     * Installed rows for the suggestions: the cached rows (a stale copy is used while it reloads), or loading on the first call.
+     * @returns {{loading: boolean, rows: Array<object>}} State.
+     */
+    function getInstalledProductsState() {
+        const fresh = installedProductsCache && (Date.now() - installedProductsCache.t) < INSTALLED_PRODUCTS_TTL_MS;
+        if (!fresh && !installedProductsPending) fetchInstalledProducts().then(refreshInstallSuggestions);
+        if (installedProductsCache) return { loading: false, rows: installedProductsCache.d };
+        return { loading: true, rows: [] };
+    }
+
+    /**
+     * Order of a version: VersionN gives N, Latest is the last one, any other name has no order (null).
+     * @param {string} version - Version name.
+     * @returns {number|null} Rank.
+     */
+    function getInstallVersionRank(version) {
+        const s = String(version == null ? "" : version).trim().toLowerCase();
+        if (s === INSTALL_DEFAULT_VERSION.toLowerCase()) return Infinity;
+        const m = s.match(/\d+/);
+        return m ? Number(m[0]) : null;
+    }
+
+    /**
+     * Directories of the repository without what is already installed for the type. A version is dropped when it,
+     * or a later one, is installed (Latest installed drops them all); a directory is dropped when no version is left.
+     * A plugin, or a directory without versions, is dropped when it has any installed row.
+     * @param {string} type - product / plugin / changerequest (the managerType).
+     * @param {Array<{name: string, versions: string[]}>} directories - Directories from listdirectories.
+     * @param {Array<object>} installedRows - Rows of axi_installed_products.
+     * @returns {Array<{name: string, versions: string[]}>} Directories that can still be installed.
+     */
+    function filterInstalledDirectories(type, directories, installedRows) {
+        const installedType = type === "product" ? "productversion" : type;
+        const installed = {};   // lower-case product name -> lower-case installed versions
+        (Array.isArray(installedRows) ? installedRows : []).forEach(r => {
+            if (!r || String(r.product_type || "").trim().toLowerCase() !== installedType) return;
+            const name = String(r.product_name || "").trim().toLowerCase();
+            (installed[name] = installed[name] || []).push(String(r.product_version || "").trim().toLowerCase());
+        });
+        const out = [];
+        (Array.isArray(directories) ? directories : []).forEach(d => {
+            const done = installed[String(d.name).trim().toLowerCase()];
+            if (!done) { out.push(d); return; }
+            const versions = Array.isArray(d.versions) ? d.versions : [];
+            if (type === "plugin" || versions.length === 0) return;
+            const maxRank = Math.max(0, ...done.map(getInstallVersionRank).filter(r => r !== null));
+            const left = versions.filter(v => {
+                if (done.includes(String(v).trim().toLowerCase())) return false;
+                const rank = getInstallVersionRank(v);
+                return rank === null ? maxRank !== Infinity : rank > maxRank;
+            });
+            if (left.length > 0) out.push(Object.assign({}, d, { versions: left }));
+        });
+        return out;
+    }
+
+    /**
      * Grey "Loading..." hint in the command bar while the install settings or the AxiGit directories are fetched.
      * @returns {void}
      */
@@ -13828,9 +13913,15 @@ if (typeof document !== "undefined") {
         if (dirsState.loading) { setInstallLoadingHint(); return [axiStatusMsg("Fetching directories...", "loading")]; }
         // old code: if (dirsState.error) { hintDiv.textContent = ""; return [`Error: ${dirsState.error}`]; }
         if (dirsState.error) { hintDiv.textContent = ""; return [axiStatusMsg(`Error: ${dirsState.error}`)]; }
-        const dirs = (dirsState.data && dirsState.data.directories) || [];
+        const repoDirs = (dirsState.data && dirsState.data.directories) || [];
         // old code: if (dirs.length === 0) { hintDiv.textContent = ""; return [`No directories found in ${account}/${repo}`]; }
-        if (dirs.length === 0) { hintDiv.textContent = ""; return [axiStatusMsg(`No directories found in ${account}/${repo}`)]; }
+        if (repoDirs.length === 0) { hintDiv.textContent = ""; return [axiStatusMsg(`No directories found in ${account}/${repo}`)]; }
+
+        // only what is not installed yet is listed
+        const installedState = getInstalledProductsState();
+        if (installedState.loading) { setInstallLoadingHint(); return [axiStatusMsg("Fetching installed products...", "loading")]; }
+        const dirs = filterInstalledDirectories(type, repoDirs, installedState.rows);
+        if (dirs.length === 0) { hintDiv.textContent = ""; return [axiStatusMsg(`Everything in ${account}/${repo} is already installed`)]; }
 
         const asObjects = (names) => names.map(n => ({ name: n, displaydata: n }));
 
@@ -13930,6 +14021,13 @@ if (typeof document !== "undefined") {
         }
         const checked = validateInstallArgs(words, data.directories);
         if (!checked.ok) { showToast(checked.message); reopenPaletteForCommandSetting(); return; }
+        // a typed, favourite or history command can name something that is installed by now
+        const installedRows = await fetchInstalledProducts();
+        if (!validateInstallArgs(words, filterInstalledDirectories(type, data.directories, installedRows)).ok) {
+            showToast(`'${checked.directory}'${checked.versionDefaulted ? "" : ` ${checked.version}`} is already installed`);
+            reopenPaletteForCommandSetting();
+            return;
+        }
 
         openInstallModal({
             type: type,

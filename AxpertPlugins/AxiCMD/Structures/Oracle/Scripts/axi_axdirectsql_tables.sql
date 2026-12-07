@@ -163,6 +163,10 @@ DELETE FROM axdirectsql where sqlname = 'axi_userlicactivation'
 >>
 
 <<
+DELETE FROM axdirectsql where sqlname = 'axi_installed_products'
+>>
+
+<<
 DELETE FROM axdirectsql where axdirectsqlid = 99999999990040
 >>
 
@@ -706,3 +710,7 @@ Insert into AXDIRECTSQL (AXDIRECTSQLID,CANCEL,SOURCEID,MAPNAME,USERNAME,MODIFIED
 Insert into AXDIRECTSQL (AXDIRECTSQLID,CANCEL,SOURCEID,MAPNAME,USERNAME,MODIFIEDON,CREATEDBY,CREATEDON,WKID,APP_LEVEL,APP_DESC,APP_SLEVEL,CANCELREMARKS,WFROLES,SQLNAME,DDLDATATYPE,SQLSRC,SQLSRCCND,SQLTEXT,PARAMCAL,SQLPARAMS,ACCESSSTRING,GROUPNAME,SQLQUERYCOLS,CACHEDATA,CACHEINTERVAL,ENCRYPTEDFLDS,ADSDESC,SMARTLISTCND,PAGINATION,APPLYDIMENSIONS) values (99999999990053,'F',0,null,'admin',TO_DATE('2026-10-29 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),'admin',TO_DATE('2026-10-29 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),null,1,1,null,null,null,'axi_userlicactivation',null,'Metadata',1,'select username, to_char(licactivation) as licactivation from axusers where username = :param1','param1','param1~Character~','ALL',null,null,'F','6 Hr',null,null,null,'T','F')
 >>
 
+
+<<
+Insert into AXDIRECTSQL (AXDIRECTSQLID,CANCEL,SOURCEID,MAPNAME,USERNAME,MODIFIEDON,CREATEDBY,CREATEDON,WKID,APP_LEVEL,APP_DESC,APP_SLEVEL,CANCELREMARKS,WFROLES,SQLNAME,DDLDATATYPE,SQLSRC,SQLSRCCND,SQLTEXT,PARAMCAL,SQLPARAMS,ACCESSSTRING,GROUPNAME,SQLQUERYCOLS,CACHEDATA,CACHEINTERVAL,ENCRYPTEDFLDS,ADSDESC,SMARTLISTCND,PAGINATION,APPLYDIMENSIONS) values (99999999990061,'F',0,null,'admin',TO_DATE('2026-12-07 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),'admin',TO_DATE('2026-12-07 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),null,1,1,null,null,null,'axi_installed_products',null,'Metadata',1,'select distinct product_name, product_version, case when lower(product_type) in (''product'',''productversion'') then ''productversion'' else lower(product_type) end as product_type from axi_installed_products where installation_status = ''Installed''',null,null,'ALL',null,null,'F','6 Hr',null,null,null,'F','F')
+>>
