@@ -13249,7 +13249,8 @@ if (typeof document !== "undefined") {
 
     // ---------------------------------------------------------------------------------------------------------
     // Install ProductVersion / Plugin / ChangeRequest:  install <productversion|plugin|changerequest> <directory> [version]
-    // The typed word is ProductVersion; the managerType / type sent to the APIs and the queue stays "product".
+    // The typed word is ProductVersion; internally the type stays "product" (settings lookup, caches), and
+    // AxiGit listdirectories and the queue get "productversion".
     // Account / repo come from the CommandSettings API (set with "configure <type> <account> <repo>"), the
     // directories and versions from the AxiGit listdirectories API, and Go pushes the request to the ARM queue.
     // axi_git_directories / axi_git_versions in the prompt rows are markers resolved here, never sent to the ADS.
@@ -13260,7 +13261,7 @@ if (typeof document !== "undefined") {
     const AXI_INSTALL_QUEUE_OK = "QUEUEDATAINSERTEDSUCESSFULLY";
     const INSTALL_DEFAULT_VERSION = "Latest";   // sent when the command has no version
     // "productversion" is the typed word; "product" is kept so saved favourites / history and the
-    // modal's re-check (which rebuilds the words from ctx.type) still resolve. Both map to managerType "product".
+    // modal's re-check (which rebuilds the words from ctx.type) still resolve. Both map to the internal type "product".
     const INSTALL_TYPES = { productversion: "product", product: "product", plugin: "plugin", changerequest: "changerequest" };
     const INSTALL_TYPES_TEXT = "productversion, plugin or changerequest";
     const INSTALL_CACHE_TTL_MS = 30 * 60 * 1000;
@@ -13488,8 +13489,8 @@ if (typeof document !== "undefined") {
         // };
         // The consumer reuses the caller's ARM session (ARMSessionId) and clones with the configured PAT,
         // so account / repo are sent as gitaccountname / gitrepository together with gittoken
-        // The queue gets the ProductVersion name, "productversion", in type and managerType. Only the queue
-        // payload is renamed: the settings lookup and AxiGit listdirectories still use the stored type "product".
+        // The queue gets the ProductVersion name, "productversion", in type and managerType, as AxiGit
+        // listdirectories does; the settings lookup still uses the stored type "product".
         const queueType = String(p.type || "").toLowerCase() === "product" ? "productversion" : p.type;
         return {
             action: "install",
@@ -13657,7 +13658,7 @@ if (typeof document !== "undefined") {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     signal: abortCtrl ? abortCtrl.signal : undefined,
-                    body: JSON.stringify({ account: account, repo: repo, managerType: type, token: token })
+                    body: JSON.stringify({ account: account, repo: repo, managerType: type === "product" ? "productversion" : type, token: token })
                 });
                 const text = await res.text();
                 // Keep the HTTP status, so callers can tell "repository not found" (404) from "GitHub down" (502)
