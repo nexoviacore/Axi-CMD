@@ -21,3 +21,4 @@ AxpertPlugins/AxiCMD/PluginScripts/AxiCMDApi/logs/
 # new code
 /consumer/
 .playwright-mcp/
+.impeccable/
