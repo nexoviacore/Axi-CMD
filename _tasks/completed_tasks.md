@@ -341,6 +341,41 @@ TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing data
 TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStruct or iView fails to display when selected via SDK navigation command.
 
 
+07/12/2026
+1. Pulling from Git and Listing Products in the Install Command
+Pull the products from Git and list them in the Install command based on ProductType:
+ProductVersion
+ChangeRequest
+Plugin
+Version handling:
+ProductVersion and ChangeRequest will have versions.
+Plugin will not have a version.
+2. Requirement: List Only Non-Installed Products / Versions
+The Install command should list only those products, components, or versions that are not already installed.
+Example – ProductVersion: ERP
+Available versions:
+Version 1
+Version 2
+Latest
+Expected behaviour:
+If Version 1 is already installed, only Version 2 and Latest should be listed.
+If Latest is already installed, the ERP product should not be listed at all.
+The same logic should apply to ChangeRequests and Plugins.
+3. ADS for Tracking Installed Products
+Refer to the following table:
+SELECT *
+FROM devpgbase114.axi_installed_products aip
+ORDER BY installed_on DESC;
+Use the following fields:
+product_name
+product_version
+product_type
+Create an ADS named axi_installed_products.
+ 
+This ADS should be used to compare the installed products against the directories available in the Git repository. Based on this comparison, the Install command should list only non-installed products, components, or versions.
+ 
+
+
 
 
 
