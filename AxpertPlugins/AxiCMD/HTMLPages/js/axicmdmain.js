@@ -12145,18 +12145,25 @@ if (typeof document !== "undefined") {
 
     /**
      * #345: an edit load caches the form's HTML with its edit-only locks (b_sql: Name/Category), and New on the list
-     * would rebuild from it. Once the load has listed transId in originaltrIds, drop it so LoadIframe builds New fresh.
+     * would rebuild from it. Once the load has listed transId in originaltrIds, drop that entry and the cached HTML
+     * (tstHtml<U+2660><transId>-<appUrl><U+2665>...) so LoadIframe builds New fresh. Dropping only the entry leaves the cached HTML
+     * without it, and the next New reloads forever in tstHtmlDummyLoad.
      * shortcut: waits at most 15s for the cache write; a slower load would still leave the locked cache in use.
      * @param {string} transId - Transaction structure ID.
      * @returns {void}
      */
     function dropEditCacheAfterLoad(transId) {
-        // the product keys originaltrIds by the lower-cased app URL
-        const storageKey = `originaltrIds-${getAppBaseUrl().toLowerCase()}`;
+        // the product keys originaltrIds and tstHtml by the lower-cased app URL
+        const appUrl = getAppBaseUrl().toLowerCase();
+        const storageKey = `originaltrIds-${appUrl}`;
+        const htmlKeyPrefix = `tstHtml\u2660${transId}-${appUrl}\u2665`;
         let tries = 0;
         const timer = setInterval(() => {
             if ((localStorage.getItem(storageKey) || "").includes(`"${transId}"`)) {
                 setEditSessionState(transId);
+                Object.keys(localStorage)
+                    .filter(key => key.startsWith(htmlKeyPrefix))
+                    .forEach(key => localStorage.removeItem(key));
                 clearInterval(timer);
             } else if (++tries >= 75) {
                 clearInterval(timer);
