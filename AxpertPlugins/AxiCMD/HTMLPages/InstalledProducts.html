@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en" dir="ltr">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Installed products</title>
+    <!-- Own styles and script only; no CDN. Opened from the palette gear menu (axicmdmain.js). The base look is the Config page's. -->
+    <link rel="stylesheet" href="css/axiconfig.css?v=17">
+    <link rel="stylesheet" href="css/installedproducts.css?v=10">
+</head>
+
+<body>
+    <main class="ac" aria-labelledby="ipTitle">
+        <header class="ac-head">
+            <div>
+                <h1 id="ipTitle" class="ac-title">Installed products</h1>
+                <p class="ac-sub">What the Install command has put into this app, latest first. Open a product to see every install attempt and why one failed.</p>
+            </div>
+            <button id="ipRefresh" class="ac-btn" type="button">Refresh</button>
+        </header>
+
+        <div class="ac-bar">
+            <div class="ac-tabs" role="tablist" aria-label="Install type">
+                <button id="tab-productversion" class="ac-tab" role="tab" type="button" data-tab="productversion"
+                    aria-selected="true" aria-controls="ipPanel">ProductVersion <span class="ac-tabn" data-count="productversion">0</span></button>
+                <button id="tab-changerequest" class="ac-tab" role="tab" type="button" data-tab="changerequest"
+                    aria-selected="false" tabindex="-1" aria-controls="ipPanel">ChangeRequest <span class="ac-tabn" data-count="changerequest">0</span></button>
+                <button id="tab-plugin" class="ac-tab" role="tab" type="button" data-tab="plugin"
+                    aria-selected="false" tabindex="-1" aria-controls="ipPanel">Plugin <span class="ac-tabn" data-count="plugin">0</span></button>
+            </div>
+        </div>
+
+        <div class="ip-tools">
+            <label class="ac-search">
+                <span class="ac-vh">Search by product name</span>
+                <input id="ipSearch" type="search" placeholder="Search by product name" autocomplete="off">
+            </label>
+            <div id="ipFilter" class="ac-filter" role="group" aria-label="Last attempt">
+                <button class="ac-btn ac-btn-sm" type="button" data-show="all" aria-pressed="true">All</button>
+                <button class="ac-btn ac-btn-sm" type="button" data-show="installed" aria-pressed="false">Installed</button>
+                <button class="ac-btn ac-btn-sm" type="button" data-show="failed" aria-pressed="false">Last attempt failed</button>
+            </div>
+        </div>
+
+        <div id="ipPanel" class="ac-scroll" role="tabpanel" aria-labelledby="tab-productversion">
+            <table class="ac-table ip-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Product</th>
+                        <th scope="col" class="ip-col-ver">Installed version</th>
+                        <th scope="col">Last attempt</th>
+                        <th scope="col" class="ip-col-by">By</th>
+                        <th scope="col" class="ac-col-act"><span class="ac-vh ip-attempts-head">Attempts</span></th>
+                    </tr>
+                </thead>
+                <tbody id="ipBody"></tbody>
+            </table>
+            <p id="ipStatus" class="ac-status" role="status">Loading installed products...</p>
+        </div>
+    </main>
+
+    <script src="js/installedproducts.js?v=5"></script>
+</body>
+
+</html>

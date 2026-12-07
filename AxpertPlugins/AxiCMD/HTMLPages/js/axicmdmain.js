@@ -10162,6 +10162,15 @@ if (typeof document !== "undefined") {
                 if (typeof loadFn === "function") loadFn(targetUrl);
             };
 
+            // Opens the Installed products page (InstalledProducts.html) in the work area. Offered with build access, like install.
+            const openInstalledProductsPage = () => {
+                const rtl = document.body.classList.contains("btextDir-rtl");
+                const lang = rtl ? "ar" : (document.documentElement.lang || "en");
+                const targetUrl = `${getAppBaseUrl()}/AxpertPlugins/AxiCMD/HTMLPages/InstalledProducts.html?lang=${encodeURIComponent(lang)}`;
+                const loadFn = (top && top.window && top.window.LoadIframe) || window.LoadIframe;
+                if (typeof loadFn === "function") loadFn(targetUrl);
+            };
+
             // The gear opens a small menu: "Records per load" (the panel below) and, with Configure Access and build access, "Configure"
             const buildSettingsMenu = () => {
                 const menu = document.createElement("div");
@@ -10182,6 +10191,11 @@ if (typeof document !== "undefined") {
                 if (perms.appMgrAccess && perms.buildAccess) entries.push({
                     id: "configure", label: "Configure", run: openConfigPage,
                     icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M2.5 4.5h5M10.5 4.5h3M2.5 11.5h2M7.5 11.5h6"/><circle cx="9" cy="4.5" r="1.5"/><circle cx="6" cy="11.5" r="1.5"/></svg>'
+                });
+                // Installed products: a box with its lid line
+                if (perms.buildAccess) entries.push({
+                    id: "installed", label: "Installed products", run: openInstalledProductsPage,
+                    icon: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M2.5 5l5.5-2.5L13.5 5v6.5L8 14l-5.5-2.5z"/><path d="M2.5 5L8 7.5 13.5 5M8 7.5V14"/></svg>'
                 });
                 entries.forEach((en) => {
                     const item = document.createElement("button");

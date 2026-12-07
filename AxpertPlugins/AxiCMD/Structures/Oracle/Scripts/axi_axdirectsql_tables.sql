@@ -167,6 +167,10 @@ DELETE FROM axdirectsql where sqlname = 'axi_installed_products'
 >>
 
 <<
+DELETE FROM axdirectsql where sqlname = 'axi_installed_products_log'
+>>
+
+<<
 DELETE FROM axdirectsql where axdirectsqlid = 99999999990040
 >>
 
@@ -713,4 +717,7 @@ Insert into AXDIRECTSQL (AXDIRECTSQLID,CANCEL,SOURCEID,MAPNAME,USERNAME,MODIFIED
 
 <<
 Insert into AXDIRECTSQL (AXDIRECTSQLID,CANCEL,SOURCEID,MAPNAME,USERNAME,MODIFIEDON,CREATEDBY,CREATEDON,WKID,APP_LEVEL,APP_DESC,APP_SLEVEL,CANCELREMARKS,WFROLES,SQLNAME,DDLDATATYPE,SQLSRC,SQLSRCCND,SQLTEXT,PARAMCAL,SQLPARAMS,ACCESSSTRING,GROUPNAME,SQLQUERYCOLS,CACHEDATA,CACHEINTERVAL,ENCRYPTEDFLDS,ADSDESC,SMARTLISTCND,PAGINATION,APPLYDIMENSIONS) values (99999999990061,'F',0,null,'admin',TO_DATE('2026-12-07 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),'admin',TO_DATE('2026-12-07 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),null,1,1,null,null,null,'axi_installed_products',null,'Metadata',1,'select distinct product_name, product_version, case when lower(product_type) in (''product'',''productversion'') then ''productversion'' else lower(product_type) end as product_type from axi_installed_products where installation_status = ''Installed''',null,null,'ALL',null,null,'F','6 Hr',null,null,null,'F','F')
+>>
+<<
+Insert into AXDIRECTSQL (AXDIRECTSQLID,CANCEL,SOURCEID,MAPNAME,USERNAME,MODIFIEDON,CREATEDBY,CREATEDON,WKID,APP_LEVEL,APP_DESC,APP_SLEVEL,CANCELREMARKS,WFROLES,SQLNAME,DDLDATATYPE,SQLSRC,SQLSRCCND,SQLTEXT,PARAMCAL,SQLPARAMS,ACCESSSTRING,GROUPNAME,SQLQUERYCOLS,CACHEDATA,CACHEINTERVAL,ENCRYPTEDFLDS,ADSDESC,SMARTLISTCND,PAGINATION,APPLYDIMENSIONS) values (99999999990062,'F',0,null,'admin',TO_DATE('2026-12-07 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),'admin',TO_DATE('2026-12-07 12:00:00', 'YYYY-MM-DD HH24:MI:SS'),null,1,1,null,null,null,'axi_installed_products_log',null,'Metadata',1,'select product_name, product_version, case when lower(product_type) in (''product'',''productversion'') then ''productversion'' else lower(product_type) end as product_type, repository_name, branch_name, installed_by, to_char(installed_on, ''YYYY-MM-DD HH24:MI:SS'') as installed_on, installation_status, installation_remarks from axi_installed_products where product_type is not null order by installed_on desc',null,null,'ALL',null,null,'F','6 Hr',null,null,null,'F','F')
 >>

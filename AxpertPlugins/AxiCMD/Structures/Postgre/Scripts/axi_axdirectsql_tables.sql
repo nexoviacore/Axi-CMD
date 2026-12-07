@@ -203,6 +203,10 @@ DELETE FROM axdirectsql where sqlname = 'axi_userlicactivation'
 DELETE FROM axdirectsql where sqlname = 'axi_installed_products'
 >>
 
+<<
+DELETE FROM axdirectsql where sqlname = 'axi_installed_products_log'
+>>
+
 -- axdirectsql DDL
 
 <<
@@ -798,6 +802,12 @@ VALUES(99999999990053, 'F', 0, NULL, 'admin', '2026-10-29 12:00:00.000', 'admin'
 INSERT INTO axdirectsql
 (axdirectsqlid, cancel, sourceid, mapname, username, modifiedon, createdby, createdon, wkid, app_level, app_desc, app_slevel, cancelremarks, wfroles, sqlname, ddldatatype, sqlsrc, sqlsrccnd, sqltext, paramcal, sqlparams, accessstring, groupname, sqlquerycols, cachedata, cacheinterval, encryptedflds, adsdesc, smartlistcnd)
 VALUES(99999999990061, 'F', 0, NULL, 'admin', '2026-12-07 12:00:00.000', 'admin', '2026-12-07 12:00:00.000', NULL, 1, 1, NULL, NULL, NULL, 'axi_installed_products', NULL, 'Metadata', 5, 'select distinct product_name, product_version, case when lower(product_type) in (''product'',''productversion'') then ''productversion'' else lower(product_type) end as product_type from axi_installed_products where installation_status = ''Installed''', NULL, NULL, 'ALL', NULL, NULL, 'F', '6 Hr', NULL, NULL, NULL)
+>>
+
+<<
+INSERT INTO axdirectsql
+(axdirectsqlid, cancel, sourceid, mapname, username, modifiedon, createdby, createdon, wkid, app_level, app_desc, app_slevel, cancelremarks, wfroles, sqlname, ddldatatype, sqlsrc, sqlsrccnd, sqltext, paramcal, sqlparams, accessstring, groupname, sqlquerycols, cachedata, cacheinterval, encryptedflds, adsdesc, smartlistcnd)
+VALUES(99999999990062, 'F', 0, NULL, 'admin', '2026-12-07 12:00:00.000', 'admin', '2026-12-07 12:00:00.000', NULL, 1, 1, NULL, NULL, NULL, 'axi_installed_products_log', NULL, 'Metadata', 5, 'select product_name, product_version, case when lower(product_type) in (''product'',''productversion'') then ''productversion'' else lower(product_type) end as product_type, repository_name, branch_name, installed_by, to_char(installed_on, ''YYYY-MM-DD HH24:MI:SS'') as installed_on, installation_status, installation_remarks from axi_installed_products where product_type is not null order by installed_on desc', NULL, NULL, 'ALL', NULL, NULL, 'F', '6 Hr', NULL, NULL, NULL)
 >>
 
 <<
