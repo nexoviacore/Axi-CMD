@@ -20,3 +20,4 @@ AxpertPlugins/AxiCMD/PluginScripts/AxiCMDApi/logs/
 # /consumer/AxiImportPackage/
 # new code
 /consumer/
+.playwright-mcp/
