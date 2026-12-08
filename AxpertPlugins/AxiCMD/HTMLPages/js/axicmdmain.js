@@ -13771,14 +13771,15 @@ if (typeof document !== "undefined") {
     }
 
     /**
-     * The queue's exclude value: the unticked structures as ts<name> / iv<name>, comma separated ("" when none).
+     * The queue's exclude value: the unticked structures with the name in angle brackets, e.g. ts<axitm> / iv<axlist>,
+     * comma separated ("" when none).
      * @param {Array<{type: string, name: string, checked: boolean}>} items - Structures of the picker.
      * @returns {string} Exclude list.
      */
     function buildInstallExclude(items) {
         return (Array.isArray(items) ? items : [])
             .filter(i => !i.checked)
-            .map(i => (i.type === "iview" ? "iv" : "ts") + i.name)
+            .map(i => (i.type === "iview" ? "iv" : "ts") + "<" + i.name + ">")
             .join(",");
     }
 
