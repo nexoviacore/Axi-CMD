@@ -14715,6 +14715,12 @@ if (typeof document !== "undefined") {
             setStep(3, "done");
             await delay(300);
             if (m.closed) return;
+            if (!INSTALL_LOCK_ENABLED) {
+                note.hidden = true;
+                doneBtn.hidden = false;
+                doneBtn.focus();
+                return;
+            }
             // The user waits on the lock until the consumer reports the result
             showInstallLock({
                 requestId: m.requestId,
@@ -14750,6 +14756,8 @@ if (typeof document !== "undefined") {
     // localStorage so a reload brings it back; the install log ADS is polled in case the message was missed.
     // Other users are not locked.
     // ---------------------------------------------------------------------------------------------------------
+    // shortcut: the lock is switched off for now; set true to lock the screen again after queuing
+    const INSTALL_LOCK_ENABLED = false;
     const INSTALL_LOCK_POLL_MS = 30000;
     const INSTALL_LOCK_SLOW_MS = 30 * 60 * 1000;   // after this, "taking longer" with Check again / Unlock
     const INSTALL_LOG_ADS = "axi_installed_products_log";
@@ -14816,6 +14824,7 @@ if (typeof document !== "undefined") {
      * @returns {void}
      */
     function showInstallLock(info) {
+        if (!INSTALL_LOCK_ENABLED) return;
         if (installLock) hideInstallLock();
         try { localStorage.setItem(getInstallLockKey(), JSON.stringify(info)); } catch (e) { }
         if (!document.getElementById("axi-lock-styles")) {
@@ -14868,6 +14877,8 @@ if (typeof document !== "undefined") {
 
         const started = new Date(info.startedAt || Date.now());
         const paintMeta = () => {
+            // the time stops at the result
+            if (root.dataset.state !== "running") return;
             const secs = Math.max(0, Math.floor((Date.now() - started.getTime()) / 1000));
             const elapsed = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`;
             meta.textContent = `Started ${started.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · ${elapsed} elapsed`;
