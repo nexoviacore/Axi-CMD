@@ -342,14 +342,7 @@ TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStru
 
 
 07/12/2026
-1. Pulling from Git and Listing Products in the Install Command
-Pull the products from Git and list them in the Install command based on ProductType:
-ProductVersion
-ChangeRequest
-Plugin
-Version handling:
-ProductVersion and ChangeRequest will have versions.
-Plugin will not have a version.
+
 2. Requirement: List Only Non-Installed Products / Versions
 The Install command should list only those products, components, or versions that are not already installed.
 Example – ProductVersion: ERP
