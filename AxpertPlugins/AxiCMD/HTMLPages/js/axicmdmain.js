@@ -13859,7 +13859,7 @@ if (typeof document !== "undefined") {
      * Directories of the repository without what is already installed for the type. A version is dropped when it,
      * or a later one, is installed (Latest installed drops them all); a directory is dropped when no version is left.
      * A plugin, or a directory without versions, is dropped when it has any installed row.
-     * A product or change request whose only version is Latest is never listed: that Latest may already be applied.
+     * A product or change request whose only remaining version is Latest is not listed: that Latest may already be applied.
      * @param {string} type - product / plugin / changerequest (the managerType).
      * @param {Array<{name: string, versions: string[]}>} directories - Directories from listdirectories.
      * @param {Array<object>} installedRows - Rows of axi_installed_products.
@@ -13875,19 +13875,22 @@ if (typeof document !== "undefined") {
         });
         const out = [];
         (Array.isArray(directories) ? directories : []).forEach(d => {
-            const dirVersions = Array.isArray(d.versions) ? d.versions : [];
-            if (type !== "plugin" && dirVersions.length === 1 && String(dirVersions[0]).trim().toLowerCase() === INSTALL_DEFAULT_VERSION.toLowerCase()) return;
             const done = installed[String(d.name).trim().toLowerCase()];
-            if (!done) { out.push(d); return; }
             const versions = Array.isArray(d.versions) ? d.versions : [];
-            if (type === "plugin" || versions.length === 0) return;
-            const maxRank = Math.max(0, ...done.map(getInstallVersionRank).filter(r => r !== null));
-            const left = versions.filter(v => {
-                if (done.includes(String(v).trim().toLowerCase())) return false;
-                const rank = getInstallVersionRank(v);
-                return rank === null ? maxRank !== Infinity : rank > maxRank;
-            });
-            if (left.length > 0) out.push(Object.assign({}, d, { versions: left }));
+            let left = versions;
+            if (done) {
+                if (type === "plugin" || versions.length === 0) return;
+                const maxRank = Math.max(0, ...done.map(getInstallVersionRank).filter(r => r !== null));
+                left = versions.filter(v => {
+                    if (done.includes(String(v).trim().toLowerCase())) return false;
+                    const rank = getInstallVersionRank(v);
+                    return rank === null ? maxRank !== Infinity : rank > maxRank;
+                });
+                if (left.length === 0) return;
+            }
+            // checked on what is left after the installed versions are dropped (Latest + an installed Version1 leaves only Latest)
+            if (type !== "plugin" && left.length === 1 && String(left[0]).trim().toLowerCase() === INSTALL_DEFAULT_VERSION.toLowerCase()) return;
+            out.push(left === versions ? d : Object.assign({}, d, { versions: left }));
         });
         return out;
     }
