@@ -15006,22 +15006,117 @@ if (typeof document !== "undefined") {
         if (userAsked) lock.msg.textContent = "The installation is still running.";
     }
 
+    const seenInstallResultIds = new Set();
+    let installResultModal = null;   // { root, close } while the result modal is up
+
     /**
-     * SignalR handler: "Install Success -  <Type> <package>" / "Install Failed - <Type> <package>" for the locked package.
+     * Shows an install result in a modal (the lock card's look, without locking the app). A newer result replaces it.
+     * @param {boolean} ok - The install succeeded.
+     * @param {string} subject - "<Type> <package>" from the notification title.
+     * @param {string} detail - The consumer's message.
+     * @returns {void}
+     */
+    function showInstallResultModal(ok, subject, detail) {
+        if (installResultModal) installResultModal.close();
+        // the install dialog goes first, unless it is still sending a request (closing it would hide that result)
+        if (installModal && !installModal.inflight) closeInstallModal(true);
+        if (!document.getElementById("axi-lock-styles")) {
+            const style = document.createElement("style");
+            style.id = "axi-lock-styles";
+            style.textContent = INSTALL_LOCK_CSS;
+            document.head.appendChild(style);
+        }
+        const mk = (tag, cls, text) => {
+            const node = document.createElement(tag);
+            if (cls) node.className = cls;
+            if (text !== undefined) node.textContent = text;
+            return node;
+        };
+        const root = mk("div", "axi-lock-root");
+        root.dataset.state = ok ? "ok" : "failed";
+        root.style.cursor = "default";
+        if (isArabicUi()) root.dir = "rtl";
+        const card = mk("div", "axi-lock-card");
+        card.setAttribute("role", "alertdialog");
+        card.setAttribute("aria-modal", "true");
+        card.tabIndex = -1;
+        const head = mk("div", "axi-lock-head");
+        head.appendChild(mk("span", "axi-lock-spin"));
+        const title = mk("h2", "axi-lock-title", ok ? "Installation completed" : "Installation failed");
+        title.id = "axi-result-title";
+        card.setAttribute("aria-labelledby", title.id);
+        head.appendChild(title);
+        card.appendChild(head);
+        if (subject) {
+            const sub = mk("p", "axi-lock-sub");
+            sub.appendChild(mk("span", "axi-lock-name", subject));
+            sub.title = subject;
+            card.appendChild(sub);
+        }
+        const msg = mk("p", "axi-lock-msg", detail || (ok ? "The installation finished successfully." : "The installation failed. Check the installation logs for details."));
+        msg.id = "axi-result-msg";
+        card.setAttribute("aria-describedby", msg.id);
+        card.appendChild(msg);
+        const foot = mk("div", "axi-lock-foot");
+        const okBtn = mk("button", "axi-lock-btn axi-lock-btn-primary", "OK");
+        okBtn.type = "button";
+        foot.appendChild(okBtn);
+        card.appendChild(foot);
+        root.appendChild(card);
+
+        const prevFocus = document.activeElement;
+        const onKey = (e) => {
+            if (e.key === "Escape") { e.preventDefault(); close(); }
+            else if (e.key === "Tab") { e.preventDefault(); okBtn.focus(); }
+        };
+        const close = () => {
+            document.removeEventListener("keydown", onKey, true);
+            if (root.parentNode) root.parentNode.removeChild(root);
+            if (installResultModal && installResultModal.root === root) installResultModal = null;
+            try { if (prevFocus && prevFocus.focus && document.contains(prevFocus)) prevFocus.focus(); } catch (e) { }
+        };
+        okBtn.addEventListener("click", close);
+        root.addEventListener("mousedown", (e) => { if (e.target === root) close(); });
+        document.addEventListener("keydown", onKey, true);
+        document.body.appendChild(root);
+        installResultModal = { root, close };
+        okBtn.focus();
+    }
+
+    /**
+     * SignalR handler: "Install Success -  <Type> <package>" / "Install Failed - <Type> <package>".
+     * With the lock up it finishes the lock for the locked package; otherwise it shows the result as a toast.
      * @param {string} message - "<id>♠*♠<json array>" as the notification hub sends it.
      * @returns {void}
      */
     function onInstallResultMessage(message) {
+        if (typeof message !== "string") return;
         const lock = installLock;
-        if (!lock || lock.done || typeof message !== "string") return;
+        if (lock && lock.done) return;
+        const parts = message.split("♠*♠");
+        if (parts.length > 1) {
+            // the hub can deliver one notification more than once (reconnects)
+            if (seenInstallResultIds.has(parts[0])) return;
+            seenInstallResultIds.add(parts[0]);
+        }
         let items;
-        try { items = JSON.parse(message.indexOf("♠*♠") > -1 ? message.split("♠*♠")[1] : message); } catch (e) { return; }
+        try { items = JSON.parse(parts.length > 1 ? parts[1] : message); } catch (e) { return; }
         (Array.isArray(items) ? items : [items]).some(n => {
-            if (!n || !/^Axi(Export|Import)Package$/i.test(String(n.notifytype || ""))) return false;
-            const title = String(n.title || "").replace(/\s+/g, " ").trim().toLowerCase();
+            // the install consumer sends notifytype AxiExportPackage (same as export), so its "Install Success - " /
+            // "Install Failed - " title is what marks an install result; export results read "... was exported ..."
+            if (!n || !/^Axi(Export|Import)Package$/i.test(String(n.notifytype || "").trim())) return false;
+            const rawTitle = String(n.title || "").replace(/\s+/g, " ").trim();
+            const match = /^install (success|failed) - /i.exec(rawTitle);
+            if (!match) return false;
+            const ok = match[1].toLowerCase() === "success";
+            const title = rawTitle.toLowerCase();
+            if (!lock) {
+                installedProductsCache = null;
+                showInstallResultModal(ok, rawTitle.slice(match[0].length), String(n.message || "").trim());
+                return true;
+            }
             const pkg = String(lock.info.directory || "").trim().toLowerCase();
-            const ok = title.startsWith("install success");
-            if (!(ok || title.startsWith("install failed")) || !pkg || !title.endsWith(" " + pkg)) return false;
+            if (!pkg || !title.endsWith(" " + pkg)) return false;
             finishInstallLock(ok, n.message || "");
             return true;
         });
