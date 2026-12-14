@@ -30,3 +30,4 @@ Run from `UI/compiler/tools` (Node/Gulp/Webpack):
 - Line endings are mixed in the working copy (SQL files CRLF; git normalises). Preserve each file's existing endings and 4-space indentation.
 - Editing JS with node/sed one-liners can silently drop backslashes in regexes; re-read regex lines after such edits.
 - Commit messages: Conventional Commits, `type(scope): subject` (e.g. `feat(axi-cmd): ...`).
+- Do not add `// old code` / `// new code` markers (or `-- old code` / `-- new code` in SQL) or keep replaced code commented out: edit the code in place and let git keep the history. Existing markers elsewhere are left alone unless a task asks to remove them.
