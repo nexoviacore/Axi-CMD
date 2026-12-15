@@ -1043,8 +1043,12 @@ FROM (
     SELECT 
         a.name,
         a.keyfield AS kfld,
-        1 AS ord ,'T' kfldforedit   
-    FROM axp_tstructprops a 
+        1 AS ord ,'T' kfldforedit
+    FROM axp_tstructprops a
+    -- a saved keyfield counts only while its field still qualifies (same rule as the Configure Keyfield list)
+    JOIN axpflds f ON f.tstruct = a.name AND LOWER(f.fname) = LOWER(a.keyfield) AND f.dcname = 'dc1'
+    WHERE LOWER(f.hidden) = 'f'
+      AND (f.modeofentry = 'autogenerate' OR (LOWER(f.allowduplicate) = 'f' AND f.datatype = 'c'))
     UNION ALL
     SELECT 
         tstruct AS name,
