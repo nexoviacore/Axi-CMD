@@ -335,7 +335,7 @@ TKT-0881 (Due: 06/08/2026 | Assigned by Prajwala on 04 Aug 2026): Back buttons n
 
 
 
-TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing datasource via SDK command > list view > clicking New icon shows name and category as read-only fields.
+TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing datasource via SDK command > list view > clicking New icon shows name and category as read-only fields. completed
 
 
 TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStruct or iView fails to display when selected via SDK navigation command.
@@ -366,8 +366,41 @@ product_type
 Create an ADS named axi_installed_products.
  
 This ADS should be used to compare the installed products against the directories available in the Git repository. Based on this comparison, the Install command should list only non-installed products, components, or versions.
- 
 
+15/12/2026
+
+
+ 
+1. Keyfield: View/Edit shows no Keyfield / "Search with other fields" options or record list for some tstructs
+
+
+{
+  "displaydata": "cmd test3 (sdkts) [form]",
+  "caption": "cmd test3",
+  "name": "sdkts",
+  "stype": "t",
+  "dimension": "F",
+  "permission": "F",
+  "createallowed": "T",
+  "viewallowed": "T",
+  "keyfield": "field1",
+  "primarytable": "sdkts1",
+  "keyfieldforedit": "F"
+}
+
+Problem
+For some tstructs, View/Edit autosuggestions show neither the keyfield nor the Search with other fields option, and the existing records list is not shown either.
+
+Tstruct: cmdtest
+
+Expected
+View/Edit offers the keyfield and Search with other fields, and lists existing records.
+
+Environment: pgbase114
+
+Reported by QA.
+
+Status: This is not an issue this is expected behavior.
 
 
 
