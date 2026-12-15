@@ -403,6 +403,24 @@ Reported by QA.
 Status: This is not an issue this is expected behavior.
 
 
+2. Keyfield: View/Edit still lists records by a field whose Allow Duplicate was changed to True
+ Problem
+The tstruct has a name field with Allow Duplicate = False and no autogenerate field. Allow Duplicate on name was then changed to True.
+
+Configure Keyfield correctly shows "Keyfield is not Defined/Available to Edit the data for """.
+View/Edit still lists records with name as the keyfield.
+Tstruct: Release55 Test
+
+Expected
+View/Edit agrees with Configure Keyfield: once name allows duplicates it is no longer used as the keyfield.
+
+Environment: pgbase114
+
+Reported by QA. 
+
+
+
+
 
 
 
