@@ -7502,7 +7502,8 @@ if (typeof document !== "undefined") {
                     // return real;
                     return {
                         value: real,
-                        type: found?.stype ?? ""
+                        type: found?.stype ?? "",
+                        matched: true
                     };
                 }
             }
@@ -12691,13 +12692,20 @@ if (typeof document !== "undefined") {
 
         const tstructName = cleanString(tokens[2]);
         const keyField = cleanString(tokens[3]);
-        const { value: actualFieldName } = tryResolveToken(3, keyField, commandConfig, false);
         const { value: transId } = tryResolveToken(2, tstructName, commandConfig, false);
         if (!tstructName || !keyField) {
             showToast("TStruct and Key Field are required");
             // console.log("TStruct and Key Field are required");
             return;
         }
+        // Forced lookup in this form's key field list: the cached resolve falls back to the verb ("Configure")
+        // when the typed field matches nothing
+        const fieldMatch = tryResolveToken(3, keyField, commandConfig, true);
+        if (!fieldMatch.matched) {
+            showToast(`Invalid key field "${keyField}" for "${tstructName}". Pick a field from the list.`);
+            return;
+        }
+        const actualFieldName = fieldMatch.value;
 
         const appname = getProjectName() || "";
         const username = window.mainUserName ||
