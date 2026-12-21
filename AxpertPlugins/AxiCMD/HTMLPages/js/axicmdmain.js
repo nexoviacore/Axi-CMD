@@ -3037,7 +3037,9 @@ if (typeof document !== "undefined") {
 
 
         if (popUpOption) {
-            let targetUrl = `../aspx/ivtoivload.aspx?ivname=${iViewName}`;
+            // iview.aspx like Go: ivtoivload.aspx skips the parameter form and runs the report with empty params,
+            // so a date param without a default fails with "date = character varying" (issue #359)
+            let targetUrl = `../aspx/iview.aspx?ivname=${iViewName}`;
             // setCommandRoutes(input.value.trim(), targetUrl);
             targetUrl += `&tname=${encodeURIComponent(iViewCaption)}`;
             targetUrl += "&AxIsPop=true&isDupTab=true";
