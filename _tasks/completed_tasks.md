@@ -420,7 +420,33 @@ Reported by QA.
 
 Status: Completed
 
+3. Keyfield: View/Edit lets the user open a record when no keyfield is configured
+Problem
+New tstruct with no keyfield configured, and one field with Allow Duplicate = False. In View/Edit the user can pick the field, pick a value and open the record in view/edit mode.
 
+Tstruct: cmd test3
+
+Expected
+To be confirmed: with no keyfield configured, View/Edit should either prompt to configure one or behave the same way as Configure Keyfield does.
+
+Environment: pgbase114
+
+Reported by QA.
+
+Status: This is Expected behavior. 
+
+4. Keyfield: numeric, date and time fields with Allow Duplicate = False are not offered under Configure Keyfield
+Problem
+Numeric, date and time fields with Allow Duplicate = False do not appear under Configure Keyfield.
+
+Tstructs: Key field test, smokefeb26_23
+
+Expected
+These fields are offered as keyfield candidates like character fields are.
+
+Environment: pgbase114
+
+Reported by QA.
 
 
 
