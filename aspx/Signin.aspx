@@ -50,7 +50,7 @@
     <script src="../ThirdParty/jquery-confirm-master/jquery-confirm.min.js?v=2" type="text/javascript"></script>
     <script src="../Js/noConflict.min.js?v=1" type="text/javascript"></script>
     <script src="../Js/alerts.min.js?v=33" type="text/javascript"></script>
-    <script type="text/javascript" src="../Js/login.min.js?v=121"></script>
+    <script type="text/javascript" src="../Js/login.min.js?v=129"></script>
     <script type="text/javascript" src="../Js/lang/content-<%=langType%>.js?v=64"></script>
     <script src="../Js/jsencrypt.js?v=1" type="text/javascript"></script>
     <script src="../Js/crypto-js.js?v=1" type="text/javascript"></script>
@@ -174,6 +174,25 @@
                                         </div>
                                     </div>
 
+                                    <div class="control-group" id="divSingleSignInPassword" style="display: none;">
+                                        <div class="fv-row mb-8 fv-plugins-icon-container">
+                                            <div class="d-flex flex-stack">
+                                                <asp:Label ID="lblSingleSignInPassword" class="form-label fs-6 fw-boldest text-dark" runat="server" meta:resourcekey="lblpwd">Password</asp:Label>
+                                            </div>
+                                            <input class="m-wrap placeholder-no-fix form-control form-control-solid" id="axPassword" tabindex="0" type="password"
+                                                autocomplete="off" placeholder="" title="Password">
+                                        </div>
+                                        <div class="control-group mb-4" id="divSingleSignInStaySignedIn" style="display: none;">
+                                            <label class="form-check form-switch form-check-custom form-check-solid">
+                                                <input type="checkbox" id="singleSignInStaySignedIn" class="form-check-input h-25px w-45px" tabindex="0" title="Keep me sign in?" />
+                                                <span class="form-check-label form-label fw-boldest text-dark fs-6 ms-2">Keep me sign in?</span>
+                                            </label>
+                                        </div>
+                                        <div class="control-group my-8 mb-12">
+                                            <a href="javascript:void(0)" class="link-primary fs-6 fw-boldest" tabindex="0" onclick="return OpenSingleSignInForgotPwd();">Forgot password?</a>
+                                        </div>
+                                    </div>
+
                                     <div class="hide control-group" id="axLangFld" runat="server">
                                         <div class="fv-row my-8 mb-4 fv-plugins-icon-container">
                                             <div class="input-icon left">
@@ -239,6 +258,11 @@
                                     <div class="form-actions d-flex flex-row flex-column-fluid">
                                         <div class="d-flex flex-row-fluid">
                                             <asp:Button runat="server" Text="Next" title="Next" TabIndex="0" ID="btnNext" class="btn btn-lg btn-primary mb-5 w-100" OnClick="btnNext_Click" OnClientClick="return chkNextForm();" />
+                                        </div>
+                                    </div>
+                                    <div class="form-actions flex-row flex-column-fluid d-none" id="divSingleSignInButton">
+                                        <div class="d-flex flex-row-fluid">
+                                            <asp:Button runat="server" Text="Sign In" title="Sign In" TabIndex="0" ID="btnSingleSignIn" class="btn btn-lg btn-primary mb-5 w-100" OnClick="btnNext_Click" OnClientClick="return chkSingleSignInForm();" />
                                         </div>
                                     </div>
                                     <div class="form-actions flex-row flex-column-fluid mb-8 d-none" id="divsso" runat="server">
@@ -354,6 +378,7 @@ c-45 8 -53 30 -33 91 22 70 14 75 -11 7z"
                         <input type="hidden" runat="server" name="hdnHybridDeviceId" id="hdnHybridDeviceId" />
                         <input type="hidden" runat="server" name="hdnTimeZone" id="hdnTimeZone" />
                         <input type="hidden" runat="server" name="hdnProjName" id="hdnProjName" />
+                        <input type="hidden" runat="server" name="hdnSingleSignIn" id="hdnSingleSignIn" value="false" />
                         <input type="hidden" runat="server" name="hdnUserName" id="hdnUserName" />
                         <input type="hidden" runat="server" name="hdnLoginAttempt" id="hdnLoginAttempt" />
                         <input type="hidden" runat="server" name="hdnProjLang" id="hdnProjLang" />
@@ -373,6 +398,7 @@ c-45 8 -53 30 -33 91 22 70 14 75 -11 7z"
                         <input type="hidden" id="hdnEncKey" runat="server" />
                         <input type="hidden" id="hdnKeepMeSignin" runat="server" />
                         <input type="hidden" id="hdnKeepMeSigninFlag" runat="server" />
+                        <input type="hidden" id="hdnKeepSigninLoginToken" runat="server" />
                         <input type="hidden" id="hdnPrevTab" runat="server" />
                         <asp:HiddenField ID="_antiforgery" runat="server" />
                     </asp:Panel>
@@ -400,6 +426,19 @@ c-45 8 -53 30 -33 91 22 70 14 75 -11 7z"
     <!-- END PAGE LEVEL SCRIPTS -->
     <script type="text/javascript">
         jQuery(document).ready(function () {
+            var loginForm = document.getElementById("form1");
+            if (loginForm) {
+                loginForm.addEventListener("submit", function () {
+                    var usernameInput = document.getElementById("axUserName");
+                    var encryptedUsername = document.getElementById("hdnUserName");
+                    var loginAttempt = document.getElementById("hdnLoginAttempt");
+                    if (usernameInput && (
+                        encryptedUsername && encryptedUsername.value ||
+                        loginAttempt && loginAttempt.value
+                    ))
+                        usernameInput.removeAttribute("name");
+                });
+            }
             KTApp.init();
             App.init(); // initlayout and core plugins            
             $("#sidemenu-leftt").click();

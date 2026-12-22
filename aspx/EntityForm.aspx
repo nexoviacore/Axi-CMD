@@ -14,6 +14,72 @@
      </asp:PlaceHolder>
     <link rel="stylesheet" href="../ThirdParty/jquery-confirm-master/jquery-confirm.min.css" />
     <link rel="stylesheet" href="../css/EntityForm.min.css?v=12" />
+    <style>
+        #entityform-container .sub-entity-row.entity-form-has-buttons {
+            display: flex;
+            flex-wrap: nowrap;
+            align-items: flex-start;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-content {
+            display: flex;
+            flex: 1 1 auto;
+            flex-wrap: wrap;
+            align-content: flex-start;
+            min-width: 0;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-content > .table-responsive {
+            flex: 1 1 100%;
+            max-width: 100%;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons {
+            display: flex;
+            flex: 0 0 175px;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 4px;
+            margin-left: auto;
+            padding-left: 12px;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons > .grid-stack-item {
+            position: static !important;
+            flex: 0 0 auto !important;
+            width: 100% !important;
+            min-width: 0 !important;
+            max-width: 100%;
+            height: auto !important;
+            margin: 0 !important;
+            padding: 0 !important;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons > .grid-stack-item > .grid-stack-item-content:not(.agform) {
+            display: none;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons > .grid-stack-item > .agform {
+            position: static !important;
+            width: 100% !important;
+            height: auto !important;
+            margin: 0 !important;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons .fld-wrap1,
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons .input-group,
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons .tstformbutton {
+            width: 100%;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons .tstformbutton {
+            white-space: normal;
+        }
+
+        #entityform-container .entity-form-has-buttons .entity-form-dc-buttons .fld-wrap1 {
+            display: none;
+        }
+    </style>
       
 </head>
 

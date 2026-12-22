@@ -6997,55 +6997,142 @@ namespace ASB
         }
 
         [WebMethod(EnableSession = true)]
-        public string CallRestGetChoice(string jsonData, string projectname, string username)
+        public string CallRestGetChoice(string encryptedRequest)
         {
-            string sqlQuery = Constants.SQL_GET_EMAIL;
-            sqlQuery = sqlQuery.Replace("$USERNAME$", username);
-            string Sessionid = Session.SessionID;
-            string response = string.Empty;
-            string DATA = string.Empty;
-            utils.GetAxApps(projectname);
-            string webServiceNames = "GetChoices";
-            string axapps = xmltojson(Session["axApps"].ToString());
-            string axprops = HttpContext.Current.Application["axProps"].ToString();
-            axprops = xmltojson(axprops);
-            string URL = GetArmScriptURL() + "ASBMenuRest.dll/datasnap/rest/TASBMenuRest/" + webServiceNames + "";
-            HttpWebRequest request = (HttpWebRequest)WebRequest.Create(URL);
-            request.Method = "POST";
-            request.ContentType = "application/json";
-            jsonData = jsonData.Substring(0, jsonData.Length - 2);
-            jsonData = jsonData + "," + "\"sql\" :\"" + sqlQuery + "\"";
-            jsonData = jsonData + "," + "\"sessionid\" :\"" + Session.SessionID + "\"";
-            jsonData = jsonData + "," + "\"username\" :\"" + username + "\"}";
-            //DATA = jsonData +","+ "\"" + webServiceName + "\":{" + axapps + "},\"axprops\":{" + axprops + "},\"globalvars\":\"\",\"uservars\":\"\"}";
-            DATA = jsonData + "," + "\"" + projectname + "\":{" + axapps + "},\"axprops\":{" + axprops + "}}";
-
+            string sessionId = Session.SessionID;
+            byte[] aesKey = null;
             try
             {
-                //DATA = utilObj.ServiceInputSpecialChars(DATA);
+                string requestJson = DecryptForgotPasswordRequest(encryptedRequest, out aesKey);
+                if (string.IsNullOrWhiteSpace(requestJson) || aesKey == null)
+                    throw new InvalidOperationException("The encrypted request is invalid.");
 
-                request.ContentLength = DATA.Length;
-                StreamWriter requestWriter = new StreamWriter(request.GetRequestStream(), System.Text.Encoding.ASCII);
-                requestWriter.Write(DATA);
-                requestWriter.Close();
+                JObject requestData = JObject.Parse(requestJson);
+                string jsonData = requestData["jsonData"] == null
+                    ? string.Empty
+                    : requestData["jsonData"].ToString(Newtonsoft.Json.Formatting.None);
+                string projectname = Convert.ToString(requestData["projectname"]);
+                string username = Convert.ToString(requestData["username"]);
+                if (string.IsNullOrWhiteSpace(jsonData) || jsonData.Length > 8192)
+                    throw new InvalidOperationException("The choice request is invalid.");
+                if (string.IsNullOrWhiteSpace(projectname) ||
+                    !Regex.IsMatch(projectname, @"^[A-Za-z_][A-Za-z0-9_.-]{0,127}$"))
+                    throw new InvalidOperationException("The project name is invalid.");
 
-                WebResponse webResponse = request.GetResponse();
-                Stream webStream = webResponse.GetResponseStream();
-                StreamReader responseReader = new StreamReader(webStream);
-                response = responseReader.ReadToEnd();
-                Console.Out.WriteLine(response);
-                responseReader.Close();
+                username = (username ?? string.Empty).Trim();
+                if (string.IsNullOrWhiteSpace(username) || !utils.IsUserNameValid(username))
+                {
+                    string noUserResponse = JsonConvert.SerializeObject(new
+                    {
+                        result = new[] { new { result = new { row = string.Empty } } }
+                    });
+                    return EncryptForgotPasswordResponse(noUserResponse, aesKey);
+                }
 
-                return response;
+                JObject restRequest = JObject.Parse(jsonData);
+                JObject getChoices = restRequest["getchoices"] as JObject;
+                if (getChoices == null)
+                    throw new InvalidOperationException("The choice request is invalid.");
+
+                utils.GetAxApps(projectname);
+                if (Session["axApps"] == null || HttpContext.Current.Application["axProps"] == null)
+                    throw new InvalidOperationException("Project configuration is unavailable.");
+
+                string sqlQuery = Constants.SQL_GET_EMAIL.Replace("$USERNAME$", username.Replace("'", "''"));
+                getChoices["sql"] = sqlQuery;
+                getChoices["sessionid"] = sessionId;
+                getChoices["username"] = username;
+                restRequest[projectname] = JObject.Parse("{" + xmltojson(Session["axApps"].ToString()) + "}");
+                restRequest["axprops"] = JObject.Parse(
+                    "{" + xmltojson(HttpContext.Current.Application["axProps"].ToString()) + "}");
+
+                string url = GetArmScriptURL() + "ASBMenuRest.dll/datasnap/rest/TASBMenuRest/GetChoices";
+                HttpWebRequest request = (HttpWebRequest)WebRequest.Create(url);
+                request.Method = "POST";
+                request.ContentType = "application/json";
+                byte[] requestBytes = Encoding.UTF8.GetBytes(restRequest.ToString(Newtonsoft.Json.Formatting.None));
+                request.ContentLength = requestBytes.Length;
+                using (Stream requestStream = request.GetRequestStream())
+                    requestStream.Write(requestBytes, 0, requestBytes.Length);
+
+                string response;
+                using (WebResponse webResponse = request.GetResponse())
+                using (Stream responseStream = webResponse.GetResponseStream())
+                using (StreamReader responseReader = new StreamReader(responseStream, Encoding.UTF8))
+                    response = responseReader.ReadToEnd();
+
+                return EncryptForgotPasswordResponse(response, aesKey);
             }
             catch (Exception e)
             {
-                LogFile.Log logObj = new LogFile.Log(); //hwayetntwam14k1ztv0pbpxy
+                logobj.CreateLog("CallRestGetChoice failed: " + e.Message, sessionId, "CallRestGetChoice", string.Empty);
+                if (aesKey != null)
+                {
+                    string errorResponse = JsonConvert.SerializeObject(new
+                    {
+                        error = "Unable to retrieve account details.",
+                        result = new[] { new { result = new { row = string.Empty } } }
+                    });
+                    return EncryptForgotPasswordResponse(errorResponse, aesKey);
+                }
+                throw new InvalidOperationException("Unable to process the request.");
+            }
+        }
 
-                logobj.CreateLog("Call to Getchoices Web Service input json " + e.Message, Sessionid, "CallRestGetChoice", string.Empty);
-                Console.Out.WriteLine("-----------------");
-                Console.Out.WriteLine(e.Message);
-                return response;
+        private string DecryptForgotPasswordRequest(string encryptedRequest, out byte[] aesKey)
+        {
+            aesKey = null;
+            JObject payload = JObject.Parse(encryptedRequest);
+            string privateKey = Convert.ToString(Session["PrivateKey-Ecnrypt"]);
+            if (string.IsNullOrEmpty(privateKey) || payload["key"] == null || payload["data"] == null)
+                throw new InvalidOperationException("The encrypted request is invalid.");
+
+            using (RSA rsa = RSA.Create())
+            {
+                rsa.FromXmlString(privateKey);
+                byte[] encryptedKey = Convert.FromBase64String(payload["key"].ToString());
+                byte[] keyBytes = rsa.Decrypt(encryptedKey, RSAEncryptionPadding.Pkcs1);
+                aesKey = Convert.FromBase64String(Encoding.UTF8.GetString(keyBytes));
+            }
+
+            byte[] cipherBytes = Convert.FromBase64String(payload["data"].ToString());
+            if (aesKey.Length != 16 || cipherBytes.Length <= 16 || (cipherBytes.Length - 16) % 16 != 0)
+                throw new InvalidOperationException("The encrypted request is invalid.");
+
+            using (Aes aes = Aes.Create())
+            {
+                aes.Key = aesKey;
+                aes.IV = cipherBytes.Take(16).ToArray();
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                using (ICryptoTransform decryptor = aes.CreateDecryptor())
+                {
+                    byte[] plainBytes = decryptor.TransformFinalBlock(cipherBytes, 16, cipherBytes.Length - 16);
+                    return Encoding.UTF8.GetString(plainBytes);
+                }
+            }
+        }
+
+        private static string EncryptForgotPasswordResponse(string response, byte[] aesKey)
+        {
+            using (Aes aes = Aes.Create())
+            {
+                aes.Key = aesKey;
+                aes.GenerateIV();
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                byte[] plainBytes = Encoding.UTF8.GetBytes(response);
+
+                using (MemoryStream output = new MemoryStream())
+                {
+                    output.Write(aes.IV, 0, aes.IV.Length);
+                    using (CryptoStream crypto = new CryptoStream(output, aes.CreateEncryptor(), CryptoStreamMode.Write))
+                    {
+                        crypto.Write(plainBytes, 0, plainBytes.Length);
+                        crypto.FlushFinalBlock();
+                    }
+                    return Convert.ToBase64String(output.ToArray());
+                }
             }
         }
 
@@ -7543,6 +7630,116 @@ namespace ASB
             returnObject["webbg"] = webBgPath;
             returnObject["mobbg"] = mobBgPath;
             return returnObject.ToString();
+        }
+        
+        [WebMethod(EnableSession = true)]
+        public string GetProjectAppLogo(string jsonData)
+        {
+            JObject returnObject = new JObject();
+            string logoPath = string.Empty;
+            string webBgPath = string.Empty;
+            string mobBgPath = string.Empty;
+            Constants.GetProjectAppLogoRequest request = null;
+            try
+            {
+                JsonSerializerSettings settings = new JsonSerializerSettings();
+                settings.MissingMemberHandling = MissingMemberHandling.Error;
+                request = JsonConvert.DeserializeObject<Constants.GetProjectAppLogoRequest>(jsonData, settings);
+            }
+            catch (Exception)
+            {
+                throw new SecurityException("Invalid request.");
+            }
+            if (request == null || string.IsNullOrWhiteSpace(request.projName))
+            {
+                throw new HttpException(400, "Project name is required.");
+            }
+            string projName = request.projName.Trim();
+            if (!Regex.IsMatch(projName, @"^[A-Za-z0-9_]+$"))
+            {
+                throw new HttpException(400, "Invalid project name.");
+            }
+            try
+            {
+                string logoDir = "~/" + projName;
+                string dirPath = HttpContext.Current.Server.MapPath(logoDir);
+                if (!Directory.Exists(dirPath))
+                {
+                    throw new HttpException(404, "Project not found.");
+                }
+                DirectoryInfo dir = new DirectoryInfo(dirPath);
+                FileInfo[] logos = dir.GetFiles("axAppLogo.*");
+                if (logos.Length > 0)
+                {
+                    logoPath = "../" + projName + "/" + logos[0].Name;
+                }
+                FileInfo[] webBgs = dir.GetFiles("axAppWebBG.*");
+                if (webBgs.Length > 0)
+                {
+                    webBgPath = "../" + projName + "/" + webBgs[0].Name;
+                }
+                FileInfo[] mobBgs = dir.GetFiles("axAppMobBG.*");
+                if (mobBgs.Length > 0)
+                {
+                    mobBgPath = "../" + projName + "/" + mobBgs[0].Name;
+                }
+            }
+            catch (HttpException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                LogFile.Log logObj = new LogFile.Log();
+                string sessionId = string.Empty;
+                if (HttpContext.Current != null && HttpContext.Current.Session != null)
+                {
+                    sessionId = HttpContext.Current.Session.SessionID;
+                }
+                logObj.CreateLog(ex.ToString(), sessionId, "GetProjectAppLogo", "");
+                throw new HttpException(500, "Internal Server Error.");
+            }
+            returnObject["logo"] = logoPath;
+            returnObject["webbg"] = webBgPath;
+            returnObject["mobbg"] = mobBgPath;
+            return returnObject.ToString();
+        }
+        [WebMethod(EnableSession = true)]
+        public string GetProjectCustomAssets(string projName)
+        {
+            string[] assetNames =
+            {
+                "customGlobalStyles.css",
+                "customIviewNewUi.css",
+                "customTstructNewUi.css",
+                "customCard.js",
+                "customAxpertUI.css",
+                "customCompressedTstructUI.css"
+            };
+            JObject assets = new JObject();
+
+            try
+            {
+                if (string.IsNullOrWhiteSpace(projName) || projName == "." || projName == ".." || Path.GetFileName(projName) != projName)
+                {
+                    return assets.ToString();
+                }
+
+                string projectPath = HttpContext.Current.Server.MapPath("~/" + projName);
+                foreach (string assetName in assetNames)
+                {
+                    assets[assetName] = File.Exists(Path.Combine(projectPath, assetName));
+                }
+            }
+            catch (Exception)
+            {
+                foreach (string assetName in assetNames)
+                {
+                    assets[assetName] = false;
+                }
+            }
+
+            return assets.ToString();
         }
 
         [WebMethod(EnableSession = true)]

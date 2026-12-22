@@ -1296,6 +1296,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
     private void WriteTstJsArrayDef(TStructDef strObj)
     {
         tstJsArrays.Append("<script type='text/javascript'>");
+        tstJsArrays.Append("var isDoFormLoadWSCalled = false;");
         if (strObj.tstHyperLink)
         {
             tstJsArrays.Append("var HLinkPop = new Array();var HLinkName = new Array();var HLinkSource = new Array();var HLinkLoad = new Array();var HLinkParamName = new Array();var HLinkParamValue = new Array();");
@@ -4181,6 +4182,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
         UpdateParamsFrmQueryStr();
         string dvRefreshFromLoadModern = "false";
         bool wsPerfFormLoad = strObj.wsPerfFormLoadCall;
+        bool isDoFormLoadWSCalled = false;
         if (Session["DraftName"] != null)
         {
             isDraft = true;
@@ -4327,6 +4329,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
                     AxDisplayAutoGenVal = "false";
                     wsPerfFormLoad = true;
                     loadRes = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, structRes);
+                    isDoFormLoadWSCalled = true;
                     requestProcess_logtime += loadRes.Split('♠')[0];
                     loadRes = loadRes.Split('♠')[1];
                     loadRes = GetConfigDataVars(strObj, loadRes, transId);
@@ -4348,6 +4351,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
                     if (loadRes == string.Empty)
                     {
                         loadRes = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, structRes);
+                        isDoFormLoadWSCalled = true;
                         requestProcess_logtime += loadRes.Split('♠')[0];
                         loadRes = loadRes.Split('♠')[1];
                         loadRes = GetConfigDataVars(strObj, loadRes, transId);
@@ -4510,7 +4514,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
             strObjwsPerfEvalExpClient = string.Join(",", strObj.wsPerfEvalExpClient.Split(','));
         StringBuilder regTransIdRecId = new StringBuilder();
         regTransIdRecId.Append("<script language='javascript' type='text/javascript'>");
-        regTransIdRecId.Append("transid = '" + transId + "';recordid = '" + rid + "';gl_language = '" + language + "';" + draftLoadStr + "var tstDataId='" + hdnDataObjId.Value + "';var axTheme='" + Session["themeColor"].ToString() + "';AxIsTstructCached =" + isTstructCached.ToString().ToLower() + "; displayAutoGenVal='" + AxDisplayAutoGenVal + "';var axpRefreshParent='" + axpRefreshParent + "';var axpRefSelect='" + axRefreshSelect + "';var axpRefSelectID='" + axRefreshSelectID + "';var axpSrcSelectID='" + axSrcSelectID + "';var axRefreshSelectType='" + axRefreshSelectType + "';var wsPerfFormLoadCall=" + wsPerfFormLoad.ToString().ToLower() + ";var wsPerfEnabled=" + strObj.wsPerfEnabled.ToString().ToLower() + ";var wsPerfFields=['" + strObjwsPerfFields + "'];");
+        regTransIdRecId.Append("transid = '" + transId + "';recordid = '" + rid + "';gl_language = '" + language + "';" + draftLoadStr + "var tstDataId='" + hdnDataObjId.Value + "';var axTheme='" + Session["themeColor"].ToString() + "';AxIsTstructCached =" + isTstructCached.ToString().ToLower() + "; displayAutoGenVal='" + AxDisplayAutoGenVal + "';var axpRefreshParent='" + axpRefreshParent + "';var axpRefSelect='" + axRefreshSelect + "';var axpRefSelectID='" + axRefreshSelectID + "';var axpSrcSelectID='" + axSrcSelectID + "';var axRefreshSelectType='" + axRefreshSelectType + "';var wsPerfFormLoadCall=" + wsPerfFormLoad.ToString().ToLower() + ";isDoFormLoadWSCalled=" + isDoFormLoadWSCalled.ToString().ToLower() + ";var wsPerfEnabled=" + strObj.wsPerfEnabled.ToString().ToLower() + ";var wsPerfFields=['" + strObjwsPerfFields + "'];");
         if (strObj.wsPerfFGDcName != null && strObj.wsPerfFGDcName.Count() > 0)
             regTransIdRecId.Append("var wsPerfFGDcName =['" + string.Join("','", strObj.wsPerfFGDcName) + "'];");
         if (wsPerfFormLoad == false || AxMemVarClient == "true" || ConfigDataClient == "true")
@@ -5953,6 +5957,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
         string formFoadData = "";
         string AxDisplayAutoGenVal = HttpContext.Current.Session["AxDisplayAutoGenVal"].ToString();
         bool wsPerfFormLoad = false;
+        bool isDoFormLoadWSCalled = false;
         try
         {
             if (HttpContext.Current.Session["ExpFldsForAxVarsandCOnfig"] != null)
@@ -6038,6 +6043,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
             if (isTstParamLoad == "true" || (isTstParamLoad == "false" && strObj.wsPerfFormLoadCall) && isDraft != "true")
             {
                 result = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, strObj.structRes);
+                isDoFormLoadWSCalled = true;
                 requestProcess_logtime += result.Split('♠')[0];
                 result = result.Split('♠')[1];
                 result = GetConfigDataVarsNew(strObj, result, transId);
@@ -6086,6 +6092,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
                 if (result == string.Empty)
                 {
                     result = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, strObj.structRes);
+                    isDoFormLoadWSCalled = true;
                     requestProcess_logtime += result.Split('♠')[0];
                     result = result.Split('♠')[1];
                     result = GetConfigDataVarsNew(strObj, result, transId);
@@ -6201,6 +6208,7 @@ public partial class ParamsTstruct : System.Web.UI.Page
             tstVarScript = wsPerfFormLoad.ToString().ToLower() + ";";
             tstVarScript += strObjwsPerfEvalExpClient + ";";
             tstVarScript += strDataObj.attachDir;
+            tstVarScript += ";" + isDoFormLoadWSCalled.ToString().ToLower();
 
             result = key + "*$*" + result;
             DateTime sTime2 = DateTime.Now;

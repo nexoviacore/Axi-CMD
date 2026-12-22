@@ -614,7 +614,7 @@ select.form-control {
 	color: transparent !important;
 }
 .form-select {
-	background-image: url("https://cdn-icons-png.flaticon.com/512/6364/6364586.png") !important;
+	background-image: url("../images/dropdown-arrow.png") !important;
 	background-size: 8px 8px !important;
 	/* opacity: 0.6; */
 }
@@ -840,6 +840,15 @@ input.form-control, .form-select{height: 28px !important;font-size: 13px !import
 textarea.form-control {
 	min-height: calc(1.5em + 1.5rem + 2px);
 /*	height: auto !important;*/
+}
+.grid-stack.staticRunMode > .grid-stack-item textarea {
+	resize: none;
+}
+.grid-stack.staticRunMode .grid-stack-item-content.flex-column:has(> .input-group > .cke_chrome) {
+	flex-wrap: nowrap;
+}
+.grid-stack.staticRunMode > .grid-stack-item .cke_resizer {
+	display: none !important;
 }
 table .dvdcframe .inline-edit .dropzone.dropzone-queue {
 	padding: 0 !important;
@@ -1184,6 +1193,11 @@ table .dvdcframe .dropzone.dropzone-queue {
 	background: #6d4d63;
 	border-radius: 8px;
 	padding: 6px 20px !important;
+	color: #fff !important;
+}
+.grid-stack-item input.hotbtn.btn.form-control:focus,
+.grid-stack-item input.hotbtn.btn.form-control:active {
+	background-color: #6d4d63 !important;
 	color: #fff !important;
 }
 #SelectViewColumns .modal-body .form-check-input:checked[type="checkbox"] {

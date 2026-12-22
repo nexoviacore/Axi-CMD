@@ -9,6 +9,16 @@ var language = "english";
 var _langSettingEnabled = "false";
 var _isOtpAuth = false;
 var isStaySignin = "";
+var _singleSignInRequestProject = "";
+var _singleSignInUserAuthKey = "";
+var _singleSignInUserAuthPending = "";
+var _singleSignInUserAuthCallbacks = [];
+var _singleSignInUserAuthFailedKey = "";
+var _singleSignInUserAuthFailureMessage = "";
+var _signinProjectSettingsReady = false;
+var _keepSigninDetailsRequestPending = false;
+var _keepSigninDetailsLoaded = false;
+var _singleForgotPasswordRequestInProgress = false;
 function GetSchemaDetails() {
     var regId = document.getElementById("AxRegId").value;
     try {
@@ -145,12 +155,6 @@ function usercheck(a) {
         userTxt.val("");
         userTxt.focus();
         errField = 'axUserName';
-        return false;
-    }
-    else if ($j("#axPassword").val() == "") {
-        showAlertDialog("error", 1011, "client");
-        $j("#axPassword").focus();
-        errField = 'axPassword';
         return false;
     }
     else {
@@ -503,6 +507,7 @@ $j(document).ready(function () {
             sessionStorage.removeItem("CaptchaLoaded");
         else
             GetProjLang();
+        UpdateSingleSignIn();
     });
 
     $('#axSelectProj').css("background-color", "#e8f0fe");
@@ -559,6 +564,9 @@ $j(document).ready(function () {
     }
 
     SetFocus();
+    setSingleSignInMode($("#hdnSingleSignIn").val());
+    UpdateSingleSignIn();
+    RestoreKeepSigninSettingsAfterCaptchaReload();
     //GetProjLang();
     //GetProjCopyRightTxt();
 
@@ -567,6 +575,39 @@ $j(document).ready(function () {
             HideErrorMsg();
             errField = "";
         }
+    });
+    $(document).on("keydown", "#axUserName, #axPassword, #CaptchaCodeTextBox", function (event) {
+        if (event.which == 13 && $("#hdnSingleSignIn").val() == "true") {
+            event.preventDefault();
+            UpdateSingleSignInUserAuth(function (success) {
+                if (!success)
+                    return;
+                var nextActions = $("#btnNext").closest(".form-actions");
+                if (nextActions.is(":visible"))
+                    document.getElementById("btnNext").click();
+                else
+                    document.getElementById("btnSingleSignIn").click();
+            });
+        }
+    });
+    $("#axUserName").on("input", function () {
+        isStaySignin = "false";
+        _singleSignInUserAuthKey = "";
+        _singleSignInUserAuthFailedKey = "";
+        _singleSignInUserAuthFailureMessage = "";
+        $("#hdnKeepSigninLoginToken").val("");
+        $("#hdnPuser").val("");
+        if ($("#hdnSingleSignIn").val() == "true") {
+            $("#axPassword").val("");
+            $("#hdnKeepMeSignin").val("false");
+            setSingleSignInUserMode(true);
+            _singleSignInModeSeq++;
+            clearTimeout(_singleSignInModeTimer);
+            _singleSignInModeTimer = setTimeout(RefreshSingleSignInUserModeQuietly, 400);
+        }
+    }).on("blur", function () {
+        clearTimeout(_singleSignInModeTimer);
+        UpdateSingleSignInUserAuth();
     });
     if ((typeof isOfficeSSO != "undefined" && isOfficeSSO == "") && typeof axOktaSessionInit != "undefined" && typeof axOktaSessionValidate != "undefined" && typeof axOktaLogin != "undefined" && typeof oktadomain != "undefined" && oktadomain != "") {
         try {
@@ -794,6 +835,259 @@ function GetProjLangsr() {
     }
 }
 
+function setSingleSignInMode(enabled) {
+    var singleSignInEnabled = String(enabled).toLowerCase() == "true";
+    var ssoOnly = typeof onlyssoKey != "undefined" && onlyssoKey != "";
+    var windowsSso = ssoOnly && onlyssoKey == "windows";
+    if (ssoOnly)
+        singleSignInEnabled = false;
+
+    _singleSignInUserAuthKey = "";
+    _singleSignInUserAuthPending = "";
+    _singleSignInUserAuthCallbacks = [];
+    _singleSignInUserAuthFailedKey = "";
+    _singleSignInUserAuthFailureMessage = "";
+    $("#hdnKeepSigninLoginToken").val("");
+    $("#hdnSingleSignIn").val(singleSignInEnabled ? "true" : "false");
+    $("#divSingleSignInPassword").toggle(singleSignInEnabled);
+    var showNextButton = (!singleSignInEnabled && !ssoOnly) || windowsSso;
+    $("#divSingleSignInButton")
+        .toggleClass("d-flex", singleSignInEnabled)
+        .toggleClass("d-none", !singleSignInEnabled);
+    $("#btnNext").closest(".form-actions")
+        .toggleClass("d-flex", showNextButton)
+        .toggleClass("d-none", !showNextButton);
+    $("#axPassword").prop("required", false);
+    $("#divSingleSignInStaySignedIn").hide();
+    $("#singleSignInStaySignedIn").prop("checked", false);
+    $("#hdnKeepMeSignin").val("false");
+    if (!singleSignInEnabled)
+        $("#axPassword").val("");
+}
+
+function setSingleSignInUserMode(hasPasswordAuth, canKeepSignedIn) {
+    if ($("#hdnSingleSignIn").val() != "true")
+        return;
+
+    $("#divSingleSignInPassword").toggle(!!hasPasswordAuth);
+    $("#divSingleSignInStaySignedIn").toggle(!!(hasPasswordAuth && canKeepSignedIn));
+    $("#divSingleSignInButton")
+        .toggleClass("d-flex", hasPasswordAuth)
+        .toggleClass("d-none", !hasPasswordAuth);
+    $("#btnNext").closest(".form-actions")
+        .toggleClass("d-flex", !hasPasswordAuth)
+        .toggleClass("d-none", hasPasswordAuth);
+    if (!hasPasswordAuth) {
+        $("#axPassword").val("");
+        $("#hdnPuser").val("");
+    }
+}
+
+function GetServerErrorMessage(response) {
+    if (!response)
+        return "";
+    var responseData = response.responseJSON;
+    return responseData && (responseData.Message || responseData.ExceptionMessage) ||
+        response.responseText || response.statusText || "";
+}
+
+var _singleSignInModeTimer = null;
+var _singleSignInModeSeq = 0;
+
+// Quietly refreshes password/Keep Me Signed In visibility for the typed user; errors are left to the normal validation.
+function RefreshSingleSignInUserModeQuietly() {
+    if ($("#hdnSingleSignIn").val() != "true")
+        return;
+
+    var project = $("#axSelectProj").val() || $("#hdnProjName").val();
+    var username = $.trim($("#axUserName").val());
+    if (!project || !username || !alphanumeric(username))
+        return;
+
+    var requestKey = project + "\u0000" + username;
+    if (_singleSignInUserAuthKey == requestKey)
+        return;
+
+    var seq = ++_singleSignInModeSeq;
+    var encryptedUsername;
+    try {
+        encryptedUsername = encryptLoginDetails(username);
+    } catch (ex) {
+        return;
+    }
+    $.ajax({
+        type: "POST",
+        url: "signin.aspx/GetSingleSignInUserMode",
+        data: JSON.stringify({
+            project: project,
+            encryptedUsername: encryptedUsername,
+            csrfToken: $("#_antiforgery").val()
+        }),
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+            var currentProject = $("#axSelectProj").val() || $("#hdnProjName").val();
+            if (seq != _singleSignInModeSeq || currentProject != project ||
+                $.trim($("#axUserName").val()) != username)
+                return;
+            var result = response && response.d;
+            if (result == "password|keep" || result == "password|no-keep" || result == "next") {
+                _singleSignInUserAuthKey = requestKey;
+                setSingleSignInUserMode(result.indexOf("password|") == 0, result == "password|keep");
+            }
+        }
+    });
+}
+
+function UpdateSingleSignInUserAuth(callback) {
+    if ($("#hdnSingleSignIn").val() != "true") {
+        if (callback)
+            callback(true);
+        return;
+    }
+
+    var project = $("#axSelectProj").val() || $("#hdnProjName").val();
+    var username = $.trim($("#axUserName").val());
+    if (!project || !username || !alphanumeric(username)) {
+        if (callback)
+            callback(false);
+        return;
+    }
+
+    var requestKey = project + "\u0000" + username;
+    if (_singleSignInUserAuthFailedKey == requestKey) {
+        showAlertDialog("error", _singleSignInUserAuthFailureMessage);
+        if (_singleSignInUserAuthFailureMessage == "Invalid User Name.")
+            FocusInvalidUserName();
+        if (callback)
+            callback(false);
+        return;
+    }
+    if (_singleSignInUserAuthKey == requestKey) {
+        if (callback)
+            callback(true);
+        return;
+    }
+    if (_singleSignInUserAuthPending == requestKey) {
+        if (callback)
+            _singleSignInUserAuthCallbacks.push(callback);
+        return;
+    }
+
+    _singleSignInUserAuthPending = requestKey;
+    _singleSignInUserAuthCallbacks = callback ? [callback] : [];
+    var encryptedUsername;
+    try {
+        encryptedUsername = encryptLoginDetails(username);
+    } catch (ex) {
+        _singleSignInUserAuthPending = "";
+        _singleSignInUserAuthCallbacks = [];
+        return;
+    }
+
+    $.ajax({
+        type: "POST",
+        url: "signin.aspx/GetSingleSignInUserMode",
+        data: JSON.stringify({
+            project: project,
+            encryptedUsername: encryptedUsername,
+            csrfToken: $("#_antiforgery").val()
+        }),
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+            if (_singleSignInUserAuthPending != requestKey)
+                return;
+
+            var currentProject = $("#axSelectProj").val() || $("#hdnProjName").val();
+            var currentUsername = $.trim($("#axUserName").val());
+            var requestIsCurrent = currentProject == project && currentUsername == username;
+            var callbacks = _singleSignInUserAuthCallbacks;
+            _singleSignInUserAuthPending = "";
+            _singleSignInUserAuthCallbacks = [];
+
+            if (!requestIsCurrent) {
+                $.each(callbacks, function (_, queuedCallback) {
+                    queuedCallback(false);
+                });
+                return;
+            }
+
+            var result = response && response.d;
+            if (result == "invalid") {
+                _singleSignInUserAuthFailedKey = requestKey;
+                _singleSignInUserAuthFailureMessage = "Invalid User Name.";
+                showAlertDialog("error", _singleSignInUserAuthFailureMessage);
+                FocusInvalidUserName();
+                $.each(callbacks, function (_, queuedCallback) {
+                    queuedCallback(false);
+                });
+                return;
+            }
+            if (result == "password|keep" || result == "password|no-keep" ||
+                result == "next" || result == "unknown") {
+                _singleSignInUserAuthKey = requestKey;
+                setSingleSignInUserMode(result.indexOf("password|") == 0, result == "password|keep");
+                $.each(callbacks, function (_, queuedCallback) {
+                    queuedCallback(true);
+                });
+            } else {
+                var errorMessage = String(result || "").replace(/^error:/i, "");
+                _singleSignInUserAuthFailedKey = requestKey;
+                _singleSignInUserAuthFailureMessage = errorMessage;
+                showAlertDialog("error", errorMessage);
+                $.each(callbacks, function (_, queuedCallback) {
+                    queuedCallback(false);
+                });
+            }
+        },
+        error: function (response) {
+            if (_singleSignInUserAuthPending != requestKey)
+                return;
+            var callbacks = _singleSignInUserAuthCallbacks;
+            _singleSignInUserAuthPending = "";
+            _singleSignInUserAuthCallbacks = [];
+            showAlertDialog("error", GetServerErrorMessage(response));
+            $.each(callbacks, function (_, queuedCallback) {
+                queuedCallback(false);
+            });
+        }
+    });
+}
+
+function UpdateSingleSignIn() {
+    var project = $("#axSelectProj").val() || $("#hdnProjName").val();
+    if (!project) {
+        _singleSignInRequestProject = "";
+        setSingleSignInMode("false");
+        return;
+    }
+    if (_singleSignInRequestProject == project)
+        return;
+
+    _singleSignInRequestProject = project;
+    $.ajax({
+        type: "POST",
+        url: "signin.aspx/GetSingleSignIn",
+        data: JSON.stringify({ name: project }),
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+            var currentProject = $("#axSelectProj").val() || $("#hdnProjName").val();
+            if (currentProject == project) {
+                setSingleSignInMode(response.d);
+            }
+        },
+        error: function (response) {
+            if (_singleSignInRequestProject == project)
+                _singleSignInRequestProject = "";
+            var currentProject = $("#axSelectProj").val() || $("#hdnProjName").val();
+            if (currentProject == project)
+                showAlertDialog("error", response.responseText || "Unable to load sign-in settings.");
+        }
+    });
+}
+
 function OnSuccess(response) {
     var isCaptcha = "false";
     var result = "";
@@ -825,12 +1119,18 @@ function OnSuccess(response) {
             sessionStorage.removeItem("CaptchaLoaded");
         } else {
             sessionStorage.setItem("CaptchaLoaded", "true");
+            sessionStorage.setItem("KeepSigninSettingsProject",
+                $("#axSelectProj").val() || $("#hdnProjName").val() || "");
+            sessionStorage.setItem("KeepSigninSettingsFlag", $("#hdnKeepMeSigninFlag").val() || "");
             location.reload();
+            return;
         }
     } else {
         $("#pnlCaptcha").hide();
     }
+    _signinProjectSettingsReady = true;
     AddLanguages();
+    MaybeLoadKeepSigninDetails();
 }
 
 function GetProjCopyRightTxt() {
@@ -1209,8 +1509,25 @@ function GetLoginErrorMsg() {
     if (localStorage["lnmsg-" + applnUrl])
         localStorage.removeItem("lnmsg-" + applnUrl);
     if (typeof lnmsg != "undefined" && lnmsg != "")
-        setTimeout(function () { showAlertDialog('error', lnmsg); }, 0);
+        setTimeout(function () {
+            showAlertDialog('error', lnmsg);
+            if (lnmsg == "Invalid User Name.")
+                FocusInvalidUserName();
+        }, 0);
     //showAlertDialog('error', lnmsg);
+}
+
+function FocusInvalidUserName() {
+    var usernameInput = $("#axUserName");
+    if (usernameInput.length) {
+        var active = document.activeElement;
+        var otherControlActive = active && active !== usernameInput[0] &&
+            (/^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName) || $(active).closest(".select2-container, .select2-dropdown").length > 0);
+        // Don't steal focus while the user is using another control, e.g. the access code search box.
+        if (!otherControlActive && !$(".select2-container--open").length)
+            usernameInput.focus();
+        errField = "axUserName";
+    }
 }
 
 function HybridAutoSignin() {
@@ -1490,6 +1807,24 @@ function KeepMeSigninConfirm(usrList) {
 
 }
 
+function setKeepSigninLanguage(lang) {
+    var target = String(lang || "").toLowerCase();
+    $j('#axLanguage, #axLanguagedb').each(function () {
+        var match = null;
+        $(this).find('option').each(function () {
+            if (this.value.toLowerCase() == target) {
+                match = this.value;
+                return false;
+            }
+        });
+        // Saved language not in this project's list: fall back to the first available option
+        if (match === null && !$(this).val())
+            match = $(this).find('option').first().val();
+        if (match !== null && match !== undefined)
+            $(this).val(match);
+    });
+}
+
 function loginKeepSigninUser(selectedUser) {
     $(".page-loader-wrapper").show();
     if (selectedUser == "Loginwithanotheruser") {
@@ -1519,6 +1854,28 @@ function loginKeepSigninUser(selectedUser) {
                         $j('#hdnProjName').val(jVal.axSelectProj);
                         $j('#axLanguage').val(jVal.axLanguage);
                         $("#hdnProjLang").val(jVal.axLanguage);
+                        if (jVal.singleSignInLoginToken || jVal.singleSignInOtpOnly == "true") {
+                            setSingleSignInMode("true");
+                            setKeepSigninLanguage(jVal.axLanguage);
+                            $j("#axUserName").val(selectedUser);
+                            $("#hdnUserName").val("");
+                            $("#hdnPuser").val("");
+                            $("#hdnKeepSigninLoginToken").val(jVal.singleSignInLoginToken || "");
+                            $("#hdnKeepMeSignin").val(jVal.singleSignInLoginToken ? "true" : "false");
+                            $j("#hdnLastOpenpage").val(jVal.hdnLastOpenpage);
+                            _singleSignInUserAuthKey = "";
+                            UpdateSingleSignInUserAuth(function (success) {
+                                if (!success)
+                                    return;
+                                var nextActions = $("#btnNext").closest(".form-actions");
+                                if (nextActions.is(":visible"))
+                                    document.getElementById("btnNext").click();
+                                else
+                                    document.getElementById("btnSingleSignIn").click();
+                            });
+                            return;
+                        }
+
                         const _thisEncVal = encryptLoginDetails(jVal.axUserName);
                         $j("#axUserName").val(_thisEncVal);
                         $("#hdnUserName").val(_thisEncVal);
@@ -1564,7 +1921,10 @@ function loginKeepSigninUser(selectedUser) {
 
 
 function KeepSigninWebDetails() {
-    if ($("#hdnKeepMeSigninFlag").val() == "true") {
+    if (_signinProjectSettingsReady && !_keepSigninDetailsRequestPending &&
+        !_keepSigninDetailsLoaded && $("#hdnKeepMeSigninFlag").val() == "true" &&
+        $("#hdnBwsrid").val()) {
+        _keepSigninDetailsRequestPending = true;
         $.ajax({
             url: 'Signin.aspx/KeepSigninWebDetailsNew',
             type: 'POST',
@@ -1580,6 +1940,8 @@ function KeepSigninWebDetails() {
             dataType: 'json',
             contentType: "application/json",
             success: function (data) {
+                _keepSigninDetailsRequestPending = false;
+                _keepSigninDetailsLoaded = true;
                 if (data.d != "") {
                     var jVal = JSON.parse(data.d);
                     if (jVal != "" && typeof jVal.userlist == "undefined") {
@@ -1620,6 +1982,7 @@ function KeepSigninWebDetails() {
                     }
                 }
             }, error: function (xhr) {
+                _keepSigninDetailsRequestPending = false;
             if (xhr.status === 400) {
                 console.log("Invalid request.");
                 return;
@@ -1635,6 +1998,24 @@ function KeepSigninWebDetails() {
             }
             }
         });
+    }
+}
+
+function MaybeLoadKeepSigninDetails() {
+    if (_signinProjectSettingsReady &&
+        typeof KeepMeAutoLoginWeb != "undefined" && KeepMeAutoLoginWeb == "true")
+        KeepSigninWebDetails();
+}
+
+function RestoreKeepSigninSettingsAfterCaptchaReload() {
+    var project = $("#axSelectProj").val() || $("#hdnProjName").val() || "";
+    var savedProject = sessionStorage.getItem("KeepSigninSettingsProject");
+    if (savedProject && savedProject == project) {
+        $("#hdnKeepMeSigninFlag").val(sessionStorage.getItem("KeepSigninSettingsFlag") || "");
+        sessionStorage.removeItem("KeepSigninSettingsProject");
+        sessionStorage.removeItem("KeepSigninSettingsFlag");
+        _signinProjectSettingsReady = true;
+        MaybeLoadKeepSigninDetails();
     }
 }
 
@@ -1666,9 +2047,7 @@ function GetBrowserUId() {
                 brName = "msedge";
             }
             $("#hdnBwsrid").val(visitorId + "-" + brName);
-            if (typeof KeepMeAutoLoginWeb != "undefined" && KeepMeAutoLoginWeb == "true") {
-                KeepSigninWebDetails();
-            }
+            MaybeLoadKeepSigninDetails();
         });
 }
 
@@ -1780,8 +2159,10 @@ function chkLoginFormNew(e) {
                 $("#hdnClientDt").val(_clDetails);
             } catch (ex) { }
 
-            const _thisEncpVal = encryptLoginDetails($j("#axPassword").val());
-            $("#hdnPuser").val(_thisEncpVal);
+            if (!(isStaySignin == "true" && $("#hdnPuser").val())) {
+                const _thisEncpVal = encryptLoginDetails($j("#axPassword").val());
+                $("#hdnPuser").val(_thisEncpVal);
+            }
             GetProcessTime();
             $("#browserElapsTime").val(browserElapsTime);
             return true;
@@ -1790,14 +2171,15 @@ function chkLoginFormNew(e) {
 }
 
 function usercheckNew() {
-    if ($j("#axPassword").val() == "") {
+    var savedLoginPassword = isStaySignin == "true" && !!$("#hdnPuser").val();
+    if ($j("#axPassword").val() == "" && !savedLoginPassword) {
         showAlertDialog("error", 1011, "client");
         $j("#axPassword").focus();
         errField = 'axPassword';
         return false;
     }
     else {
-        if (typeof $j("#axPassword").val() != "undefined")
+        if (!savedLoginPassword && typeof $j("#axPassword").val() != "undefined")
             $("#hdnPuser").val($j("#axPassword").val());
         return true;
     }
@@ -1917,6 +2299,9 @@ function chkNextForm() {
     }
 }
 function chkCaptchaMandetory() {
+    if ($("#hdnSingleSignIn").val() == "true" && $("#hdnKeepSigninLoginToken").val())
+        return true;
+
     if ($("#CaptchaCodeTextBox").length > 0 && $("#CaptchaCodeTextBox").closest("#pnlCaptcha").is(":visible") && $("#CaptchaCodeTextBox").val() == "") {
         showAlertDialog("error", 5007, "client");
         $("#CaptchaCodeTextBox").focus();
@@ -1936,6 +2321,130 @@ function chkCaptchaMandetory() {
     else
         return true;
 }
+
+var _singleSignInSubmitting = false;
+
+function chkSingleSignInForm() {
+    if (_singleSignInSubmitting)
+        return false;
+    var validationResult = chkNextForm();
+    var nextButton = document.getElementById("btnNext");
+    if (nextButton)
+        nextButton.style.pointerEvents = "auto";
+    if (validationResult === false)
+        return false;
+
+    var project = $("#axSelectProj").val() || $("#hdnProjName").val();
+    var username = $.trim($("#axUserName").val());
+    var requestKey = project + "\u0000" + username;
+    if (_singleSignInUserAuthKey != requestKey) {
+        UpdateSingleSignInUserAuth(function (success) {
+            if (!success)
+                return;
+            var nextActions = $("#btnNext").closest(".form-actions");
+            if (nextActions.is(":visible"))
+                document.getElementById("btnNext").click();
+            else
+                document.getElementById("btnSingleSignIn").click();
+        });
+        return false;
+    }
+
+    if ($("#btnNext").closest(".form-actions").is(":visible")) {
+        document.getElementById("btnNext").click();
+        return false;
+    }
+
+    if ($("#divSingleSignInPassword").is(":visible") && !$("#hdnKeepSigninLoginToken").val() &&
+        $("#axPassword").val() == "") {
+        showAlertDialog("error", 1011, "client");
+        $("#axPassword").focus();
+        errField = "axPassword";
+        return false;
+    }
+
+    try {
+        let clientLocale = Intl.DateTimeFormat().resolvedOptions().locale;
+        let clientTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+        let clientDateTime = (new Date()).toLocaleString().replace(",", "");
+        let clientDetails = clientLocale + "*" + clientTimezone + "^" + $("#hdnProjLang").val() + "*" + clientDateTime;
+        $("#hdnClientDt").val(clientDetails);
+    } catch (ex) { }
+
+    $("#hdnPuser").val(encryptLoginDetails($("#axPassword").val()));
+    _singleSignInSubmitting = true;
+    return true;
+}
+
+function OpenSingleSignInForgotPwd() {
+    var username = $.trim($("#axUserName").val());
+    if (!username) {
+        showAlertDialog("error", 1010, "client");
+        $("#axUserName").focus();
+        errField = "axUserName";
+        return false;
+    }
+    if (!alphanumeric(username)) {
+        showAlertDialog("error", 1013, "client");
+        $("#axUserName").focus();
+        errField = "axUserName";
+        return false;
+    }
+
+    var project = $j("#axSelectProj").val();
+    if (!project || project.toLowerCase() == "select project")
+        project = $j("#newProjectInput").val();
+    if (!project)
+        project = $j("#hdnProjName").val();
+    if (project)
+        $j("#hdnProjName").val(project);
+
+    if (!project)
+        return OpenForgotPwdNew();
+
+    if (_singleForgotPasswordRequestInProgress)
+        return false;
+    _singleForgotPasswordRequestInProgress = true;
+    var encryptedUsername;
+    try {
+        encryptedUsername = encryptLoginDetails(username);
+    } catch (ex) {
+        _singleForgotPasswordRequestInProgress = false;
+        return false;
+    }
+    $.ajax({
+        type: "POST",
+        url: "signin.aspx/ValidateSingleSignInForgotUsername",
+        data: JSON.stringify({
+            project: project,
+            encryptedUsername: encryptedUsername,
+            csrfToken: $("#_antiforgery").val()
+        }),
+        contentType: "application/json; charset=utf-8",
+        dataType: "json",
+        success: function (response) {
+            if (!response.d || response.d.indexOf("attempt:") != 0) {
+                var errorMessage = response.d || "Invalid User Name.";
+                showAlertDialog("error", errorMessage);
+                if (errorMessage == "Invalid User Name.")
+                    FocusInvalidUserName();
+                return;
+            }
+            var attempt = response.d.substring("attempt:".length);
+            var forgotPasswordUrl = "ForgotPassword.aspx?proj=" + encodeURIComponent(project) +
+                "&attempt=" + encodeURIComponent(attempt);
+            window.document.location.href = forgotPasswordUrl;
+        },
+        error: function (response) {
+            showAlertDialog("error", GetServerErrorMessage(response));
+        },
+        complete: function () {
+            _singleForgotPasswordRequestInProgress = false;
+        }
+    });
+    return false;
+}
+
 function OpenForgotPwdNew() {
     var valProj = $j('#hdnProjName').val();
     if (valProj == "") {
@@ -2530,7 +3039,7 @@ function getClientInfo() {
             submitBrowserInfo(clientBrowserId);
         });
 }
-$j(document).on("change", "#signedin", function (e) {
+$j(document).on("change", "#signedin, #singleSignInStaySignedIn", function (e) {
     if ($(this).is(':checked')) {
         $("#hdnKeepMeSignin").val("true");
     } else

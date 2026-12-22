@@ -484,6 +484,19 @@ function DownloadExportFile(eLink) {
         var anchor = document.createElement('a');
         anchor.href = fileUrl;
         anchor.download = finalFilename;
+        if (new URL(fileUrl, window.location.href).origin !== window.location.origin) {
+            var downloadWindow = window.open(fileUrl, '_blank', 'popup=yes,width=600,height=400');
+            if (downloadWindow) {
+                downloadWindow.opener = null;
+                window.setTimeout(function () {
+                    if (!downloadWindow.closed)
+                        downloadWindow.close();
+                }, 5000);
+                return;
+            }
+            anchor.target = '_blank';
+            anchor.rel = 'noopener noreferrer';
+        }
         document.body.appendChild(anchor);
         anchor.click();
         document.body.removeChild(anchor);
@@ -505,6 +518,19 @@ function successfileMoved(result, eventArgs) {
     var anchor = document.createElement('a');
     anchor.href = fileUrl;
     anchor.download = fileName;
+    if (new URL(fileUrl, window.location.href).origin !== window.location.origin) {
+        var downloadWindow = window.open(fileUrl, '_blank', 'popup=yes,width=600,height=400');
+        if (downloadWindow) {
+            downloadWindow.opener = null;
+            window.setTimeout(function () {
+                if (!downloadWindow.closed)
+                    downloadWindow.close();
+            }, 5000);
+            return;
+        }
+        anchor.target = '_blank';
+        anchor.rel = 'noopener noreferrer';
+    }
     document.body.appendChild(anchor);
     anchor.click();
     document.body.removeChild(anchor);

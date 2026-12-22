@@ -1,4 +1,4 @@
-﻿var iframeindex = -1;
+var iframeindex = -1;
 var _entityForm;
 var _entityCommon;
 
@@ -71,6 +71,11 @@ var addFieldReloaduri = "";
 var fldsHideOnPage = "false";
 var iststddlcheck = false;
 var interExterResourcesData = "";
+var proj = "";
+var sid = "";
+var entityTid = "";
+var entityRid = "";
+var entityVisibleDc = "";
 //-- Variables from main-tstruct.js
 
 class EntityForm {
@@ -258,10 +263,15 @@ class EntityForm {
             const urlParams = new URLSearchParams(queryString);
             this.entityTransId = urlParams.get('tstid');
             this.recordId = urlParams.get('recid') || urlParams.get('recordid') || "0";
+            entityTid = this.entityTransId;
+            entityRid = this.recordId;
+            proj = callParentNew('mainProject');
+            sid = callParentNew('hdnpsid');
 
             var entityFormMetaData = JSON.parse(document.querySelector("#hdnEntityFormPageMetaData").value);
             var entityFormPageData = document.querySelector("#hdnEntityFormPageData").value;
-            var dataStr = entityFormPageData.split("*$*")[1].replaceAll("<br/>", "").replaceAll("<br />", "").replaceAll("<br>", "");
+            var dataStr = entityFormPageData.split("*$*")[1].replaceAll("<br/>", "").replaceAll("<br />", "").replaceAll("<br>", "")
+                .replace(/[\u0000-\u001f]/g, function (c) { return "\\u" + ("0000" + c.charCodeAt(0).toString(16)).slice(-4); });
             var entityFormData = JSON.parse(dataStr);
             _this.hideControls = entityFormData.data.find(i => i.n?.toLowerCase() == 'axro_hidecontrols')?.v?.toLowerCase().split(',') || [];
             _this.entityFormJson.data = entityFormData.data;
@@ -629,7 +639,10 @@ class EntityForm {
 
             const fieldAction = control.fldact?.toLowerCase();
             if (control.fldname && (fieldAction === "hide" || fieldAction === "show"))
-                HideShowField(control.fldname, fieldAction);
+                HideShowField(GetFieldsName(control.fldname), fieldAction);
+            const btnAction = control.btnact?.toLowerCase();
+            if (control.btnname && (btnAction === "hide" || btnAction === "show"))
+                HideShowField(control.btnname, btnAction);
         });
     }
 
@@ -1350,7 +1363,15 @@ class EntityForm {
         
         let html = '';
         let dcName = data[0].n.toLowerCase();
+        if (entityVisibleDc == "")
+            entityVisibleDc = dcName;
+        else
+            entityVisibleDc = entityVisibleDc + "," + dcName;
         let dcNo = dcName.replace("dc", "");
+        const dcButtons = this.getDCActionButtons(dcNo);
+        const dcGridButtons = this.getDCGridActionButtons(dcNo);
+        const dcButtonContentStart = dcButtons ? '<div class="entity-form-dc-content">' : "";
+        const dcButtonContentEnd = dcButtons ? `</div>${dcButtons}` : "";
 
         if (data[0].hasdatarows) {
             html += `<div class="row" style="position: relative; right: 3px;" id="${dcName}" data-name="${dcName}">
@@ -1359,8 +1380,8 @@ class EntityForm {
                             <span class="material-icons material-icons-style material-icons-2 rotate-180">expand_circle_down</span>
                             <label class="dccaption">${getCaption(dcName)}</label>
                         </div>
-        
-                        <div id="${dcName}container" class="row sub-entity-row collapse show">
+                        <div id="${dcName}container" class="row sub-entity-row collapse show${dcButtons ? ' entity-form-has-buttons' : ''}">
+                            ${dcButtonContentStart}
                             <div class="table-responsive">
                                 <table class="table table-light table-striped table-bordered tabularDC">`;
 
@@ -1369,6 +1390,9 @@ class EntityForm {
             let dcMetaData = metadata.filter(i => i.datatype != 'dc' && i.dcname == dcName && (i.hidden != null && i.hidden != "T"));
             dcMetaData.forEach(field => {
                 html += `<th id="th${field.fname}" data-name="${field.fname}"><label>${field.caption}</label></th>`;
+            });
+            dcGridButtons.forEach(() => {
+                html += `<th class="entity-grid-action-header"></th>`;
             });
             html += `</tr></thead>`;
 
@@ -1390,7 +1414,8 @@ class EntityForm {
                 Object.keys(rows).forEach(rowKey => {
                     html += `<tr>`;
                     dcMetaData.forEach((field, index) => {
-                        let fieldValue = rows[rowKey][field.fname] || '';
+                        const rawFieldValue = rows[rowKey][field.fname] || '';
+                        let fieldValue = rawFieldValue;
                         fieldValue = _entityCommon.replaceSpecialChars(fieldValue);
                         let fieldId = getFieldId(field.fname, dcNo, true, rowKey);
                         UpdateAllFieldValues(fieldId, fieldValue);
@@ -1430,18 +1455,24 @@ class EntityForm {
 
                         // Determine if the cell should be right aligned
                         const isRightAligned = (field.customdatatype === 'Currency' || field.customdatatype === 'Numeric' || field.customdatatype === 'Decimal Number' || field.customdatatype === 'Whole Number');
+                        if (String(field.customdatatype ?? "").trim().toLowerCase() === "table") {
+                            cellContent += ` <button type="button" class="btn btn-sm btn-icon bg-transparent border-0 text-primary ms-2 p-0" data-field-name="${escapeTableViewerAttribute(field.fname)}" data-field-value="${escapeTableViewerAttribute(rawFieldValue)}" data-field-caption="${escapeTableViewerAttribute(field.caption)}" onclick="showEntityTablePopup(this.dataset.fieldValue, this.dataset.fieldCaption, this.dataset.fieldName)" aria-label="View table"><span class="material-icons material-icons-style cursor-pointer fs-4">apps</span></button>`;
+                        }
                         html += `<td${isRightAligned ? ' class="align-right"' : ''} id="${fieldId}" data-name="${field.fname}">${cellContent}</td>`;
+                    });
+                    dcGridButtons.forEach(button => {
+                        html += `<td class="entity-grid-action-cell">${this.getDCGridActionButtonHTML(button.html, dcNo, rowKey)}</td>`;
                     });
                     html += `</tr>`;
                 });
                
             }
             else {
-                html += `<tr><td colspan="${dcMetaData.length}" class="no-data-cell" style="padding:5px;text-align:center;color:#888;font-style:italic;">No data available</td></tr>`;
+                html += `<tr><td colspan="${dcMetaData.length + dcGridButtons.length}" class="no-data-cell" style="padding:5px;text-align:center;color:#888;font-style:italic;">No data available</td></tr>`;
             }
 
             html += `</tbody>`;
-            html += `</table></div></div></div>`;
+            html += `</table></div>${dcButtonContentEnd}</div></div>`;
         } else {
             var i = 1;
             var visibleItems = 0;
@@ -1451,7 +1482,8 @@ class EntityForm {
                                 <span class="material-icons material-icons-style material-icons-2 rotate-180">expand_circle_down</span>
                                 <label class="dccaption">${getCaption(dcName)}</label>
                             </div>
-                            <div id="${dcName}container" class="row sub-entity-row collapse show">`;
+                            <div id="${dcName}container" class="row sub-entity-row collapse show${dcButtons ? ' entity-form-has-buttons' : ''}">
+                                ${dcButtonContentStart}`;
         
             data.forEach(item => {
                 if (item.n) {
@@ -1465,14 +1497,64 @@ class EntityForm {
             });
         
             if (visibleItems > 0) 
-                dcHTML += `</div></div>`;                
+                dcHTML += `${dcButtonContentEnd}</div></div>`;                
             else 
-                dcHTML += `<div class="no-data-cell" style="padding:5px;text-align:center;color:#888;font-style:italic;">No data available</div></div></div>`;  
+                dcHTML += `<div class="no-data-cell" style="padding:5px;text-align:center;color:#888;font-style:italic;">No data available</div>${dcButtonContentEnd}</div></div>`;  
                 
             html += dcHTML;
         }
         
         return html;
+    }
+
+    getDCActionButtons(dcNo) {
+        if (!Array.isArray(window.EntityFormDCButtons)) {
+            return "";
+        }
+
+        const buttons = window.EntityFormDCButtons
+            .filter(button => String(button.dcNo) === String(dcNo) && button.html && !this.isSaveActionButton(button.html))
+            .map(button => button.html)
+            .join("");
+
+        return buttons ? `<div class="entity-form-dc-buttons">${buttons}</div>` : "";
+    }
+
+    getDCGridActionButtons(dcNo) {
+        if (!Array.isArray(window.EntityFormGridButtons)) {
+            return [];
+        }
+
+        return window.EntityFormGridButtons.filter(button =>
+            String(button.dcNo) === String(dcNo) && button.html && !this.isSaveActionButton(button.html)
+        );
+    }
+
+    isSaveActionButton(buttonHtml) {
+        const actionMatch = String(buttonHtml).match(/CallAction\s*\(\s*(?:"([^"]*)"|'([^']*)'|&quot;([^&]*)&quot;)/i);
+        const actionName = actionMatch ? (actionMatch[1] || actionMatch[2] || actionMatch[3]) : "";
+        const actionIndex = actionName && Array.isArray(window.tstActionName)
+            ? window.tstActionName.indexOf(actionName)
+            : -1;
+
+        return actionIndex >= 0
+            && Array.isArray(window.actSaveTask)
+            && String(window.actSaveTask[actionIndex] || "").toLowerCase() === "save";
+    }
+
+    getDCGridActionButtonHTML(buttonHtml, dcNo, rowKey) {
+        const buttonParts = String(buttonHtml).split(String.fromCharCode(9824));
+        const actionHTML = buttonParts[2] || "";
+        const actionLink = actionHTML.match(/<a\b[^>]*class="[^"]*\bGrdlnk\b[^"]*"[^>]*>[\s\S]*?<\/a>/i);
+
+        if (!actionLink) {
+            return "";
+        }
+
+        const rowId = String(rowKey).replace(/[^a-zA-Z0-9_-]/g, "_");
+        return actionLink[0].replace(/\bid="([^"]+)"/i, (match, buttonId) =>
+            `id="${buttonId}_${dcNo}_${rowId}"`
+        );
     }
     
     
@@ -1565,7 +1647,8 @@ class EntityForm {
     nongridDcHTML(fldjson, index, dcNo) {
         
         var fldName = fldjson.n;
-        var fldVal = ReverseCheckSpecialChars(fldjson.v);
+        const rawFieldValue = fldjson.v ?? "";
+        var fldVal = ReverseCheckSpecialChars(rawFieldValue);
         fldVal = _entityCommon.replaceSpecialChars(fldVal);
         var fldCaption = getCaption(fldjson.n);
         var comphtml = "";
@@ -1643,6 +1726,14 @@ class EntityForm {
                                 ${componentHtml}
                             </div>`;
             }
+        }
+
+        if (this.flds[fldName] && String(this.flds[fldName].customdatatype ?? "").trim().toLowerCase() === "table") {
+            const tableViewerButton = `<button type="button" class="btn btn-sm btn-icon bg-transparent border-0 text-primary ms-2 p-0" data-field-name="${escapeTableViewerAttribute(fldName)}" data-field-value="${escapeTableViewerAttribute(rawFieldValue)}" data-field-caption="${escapeTableViewerAttribute(fldCaption)}" onclick="showEntityTablePopup(this.dataset.fieldValue, this.dataset.fieldCaption, this.dataset.fieldName)" aria-label="View table"><span class="material-icons material-icons-style cursor-pointer fs-4">apps</span></button>`;
+            const closingDivIndex = comphtml.lastIndexOf("</div>");
+            comphtml = closingDivIndex >= 0
+                ? comphtml.slice(0, closingDivIndex) + tableViewerButton + comphtml.slice(closingDivIndex)
+                : comphtml + tableViewerButton;
         }
     
         if (fldjson.v)
@@ -3217,16 +3308,26 @@ function getFieldDataType(fldProps) {
         return fldProps.cdatatype;
 }
 
+function escapeTableViewerAttribute(value) {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/"/g, "&quot;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
 
 function generateHTMLBasedOnDataType(fld, rowData) {
     var fldName = fld.fldname;
     if ((fldName == _entityForm.keyField && rowData.transid == _entityForm.entityTransId) || (fldName == rowData.keycol && rowData.transid == fld.ftransid))
         return '';
     var fldtype = getFieldDataType(fld);
+    var isTableType = String(fld.customdatatype ?? "").trim().toLowerCase() === "table";
     var fCaption = fld.fldcap ?? "";
     var fProps = fld.props;
-    var fldValue = rowData[fldName];
-    if ((_entityCommon.inValid(fldValue) && fldtype.toUpperCase() != "BUTTON") || fld.fldname == "transid")
+    var rawFieldValue = rowData[fldName];
+    var fldValue = rawFieldValue;
+    if ((_entityCommon.inValid(fldValue) && fldtype.toUpperCase() != "BUTTON" && !isTableType) || fld.fldname == "transid")
         return '';
 
     if (fldtype.toUpperCase() != "BUTTON")
@@ -3333,7 +3434,81 @@ function generateHTMLBasedOnDataType(fld, rowData) {
                                             </div>`;
     }
 
+    if (isTableType && html) {
+        const tableViewerButton = `<button type="button" class="btn btn-sm btn-icon bg-transparent border-0 text-primary ms-2 p-0" data-field-name="${escapeTableViewerAttribute(fldName)}" data-field-value="${escapeTableViewerAttribute(rawFieldValue)}" data-field-caption="${escapeTableViewerAttribute(fCaption)}" onclick="showEntityTablePopup(this.dataset.fieldValue, this.dataset.fieldCaption, this.dataset.fieldName)" aria-label="View table"><span class="material-icons material-icons-style cursor-pointer fs-4">apps</span></button>`;
+        const closingDivIndex = html.lastIndexOf("</div>");
+        html = closingDivIndex >= 0
+            ? html.slice(0, closingDivIndex) + tableViewerButton + html.slice(closingDivIndex)
+            : html + tableViewerButton;
+    }
+
     return html;
+}
+
+function getTableFieldColumns(fieldName) {
+    const fieldNames = window.FNames;
+    const tableDefinitions = window.FTableTypeVal;
+    if (!Array.isArray(fieldNames) || !Array.isArray(tableDefinitions))
+        return [];
+
+    const fieldIndex = fieldNames.findIndex(name => String(name).toLowerCase() === String(fieldName).toLowerCase());
+    const tableDefinition = fieldIndex < 0 ? "" : tableDefinitions[fieldIndex];
+    if (!tableDefinition)
+        return [];
+
+    const tableJson = JSON.parse(ReverseCheckSpecialChars(tableDefinition));
+    const columnCount = parseInt(tableJson.props.colcount, 10);
+    const columns = [];
+    for (let index = 1; index <= columnCount; index++) {
+        const column = tableJson.columns[index];
+        if (column && String(column.hide || "").toLowerCase() !== "t") {
+            columns.push({
+                caption: column.caption || column.name || `Column ${index}`,
+                valueIndex: index - 1
+            });
+        }
+    }
+    return columns;
+}
+
+function showEntityTablePopup(fieldValue, caption, fieldName) {
+    const columnSeparator = "|";
+    const rowSeparator = ",";
+    const rows = String(fieldValue ?? "").split(rowSeparator).filter(row => row !== "").map(row => row.split(columnSeparator));
+    const tableColumns = getTableFieldColumns(fieldName);
+    let inferredColumnCount = 0;
+    rows.forEach(row => {
+        inferredColumnCount = Math.max(inferredColumnCount, row.length);
+    });
+    const displayColumns = tableColumns.length > 0
+        ? tableColumns
+        : Array.from({ length: Math.max(1, inferredColumnCount) }, (_, index) => ({ caption: `Column ${index + 1}`, valueIndex: index }));
+    const columnCount = displayColumns.length;
+    let tableHtml = `<div class="table-responsive"><table class="table table-row-bordered table-row-gray-100 align-middle gs-0 gy-3"><thead><tr class="fw-bold fs-6 text-gray-800 border-bottom-2 border-gray-200">`;
+
+    displayColumns.forEach(column => {
+        tableHtml += `<th>${escapeTableViewerAttribute(column.caption)}</th>`;
+    });
+    tableHtml += `</tr></thead><tbody>`;
+
+    if (rows.length === 0) {
+        tableHtml += `<tr><td colspan="${columnCount}" class="no-data-cell">No data available</td></tr>`;
+    } else {
+        rows.forEach(row => {
+            tableHtml += "<tr>";
+            displayColumns.forEach(column => {
+                tableHtml += `<td>${escapeTableViewerAttribute(row[column.valueIndex] ?? "")}</td>`;
+            });
+            tableHtml += "</tr>";
+        });
+    }
+
+    tableHtml += `</tbody></table></div>`;
+    const modalId = `entityTableReadonly-${Date.now()}`;
+    const modal = new BSModal(modalId, caption || "", tableHtml);
+    modal.changeSize("xl");
+    modal.scrollableDialog();
+    modal.hideFooter();
 }
 
 function generateHTMLBasedForOtherData(fld, rowData) {
@@ -3916,14 +4091,14 @@ function getFieldId(fieldName, dcNo, isGridDc, rowNo) {
 function DoScriptFormControl(componentName, eventType) {    
     if (SFormControls.length > 0) {
         if (eventType == "On Form Load" || eventType == "On Data Load") {
-            var rid = $j("#recordid000F0").val();
+            let _rid = $j("#recordid000F0").val();
             $.each(SFCApply, function (idx, elem) {
-                if (elem == "On Form Load" && rid == "0") {
+                if (elem == "On Form Load" && _rid == "0") {
                     isScriptFormLoad = "true";
                     var sfcExp = SFormControls[idx];
                     if (typeof SFCIsActive != "undefined" && SFCIsActive[idx] == "true")
                         EvaluateScriptFormControl(sfcExp);
-                } else if (elem == "On Data Load" && rid != "0") {
+                } else if (elem == "On Data Load" && _rid != "0") {
                     isScriptFormLoad = "true";
                     var sfcExp = SFormControls[idx];
                     if (typeof SFCIsActive != "undefined" && SFCIsActive[idx] == "true")
@@ -3995,7 +4170,7 @@ function ProcessScriptFormControl(listControls, actionStr, sfName) {
         var conFldDcNo = GetDcNo(fldname);
         contName = fldname;
         
-        var destfld = $(`[data-name="${fldname}"]`);
+        var destfld = GetEntityFormControlElement(fldname);
         
         if (destfld.length > 0) {
             switch (actionStr) {
@@ -4035,14 +4210,29 @@ function ProcessScriptFormControl(listControls, actionStr, sfName) {
 }
 
 function HideShowField(fldName, action) {
+    var destfld = GetEntityFormControlElement(fldName);
     if (action == "hide") {
-        $(`[data-name="${fldName}"]`).hide();
-        $(`[data-name="${fldName}"]`).addClass('d-none');
+        destfld.hide();
+        destfld.addClass('d-none');
     }
     else {
-        $(`[data-name="${fldName}"]`).show();
-        $(`[data-name="${fldName}"]`).removeClass('d-none');
+        destfld.show();
+        destfld.removeClass('d-none');
     }
+}
+
+function GetEntityFormControlElement(fldName) {
+    var control = $(`[data-name="${fldName}"]`);
+    if (control.length > 0)
+        return control;
+
+    control = $(`#dv${fldName}`);
+    if (control.length > 0)
+        return control;
+
+    return $(".tstformbutton").filter(function () {
+        return $(this).val() === fldName || $(this).attr("tooltip") === fldName;
+    });
 }
 
 function ShowingDc(dcName, action) {

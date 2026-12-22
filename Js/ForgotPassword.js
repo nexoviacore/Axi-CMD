@@ -1,8 +1,9 @@
-﻿var Username ="";
+﻿var Username = "";
 //var axapplication = $("#axSelectProj").val();
 
 $j(document).ready(function () {
-     url = new URL(window.location.href);
+    GetForgotErrorMsg();
+    url = new URL(window.location.href);
     const urlParams = new URLSearchParams(window.location.search);
     if (url.searchParams.has('uname')) {
         $("#txtName").val(urlParams.get('uname'))
@@ -10,10 +11,10 @@ $j(document).ready(function () {
         if ($j("#hdnProj").val() == "" && urlParams.get('proj') != "")
             $j('#hdnProj').val(urlParams.get('proj'));
         $("#txtName").attr('readonly', 'false');
-           if (Username != "")
-           CallWebservice();
+        if (Username != "")
+            CallWebservice();
     }
-   
+
     //Code to set the focus in Forgot Password Page
     if ($j('#axSelectProj').is(':visible') && $j('#axSelectProj').val() == "")
         $j('#axSelectProj').focus();
@@ -30,8 +31,7 @@ $j(document).ready(function () {
 //    CallWebservice();
 //});;
 
-function AddProjs()
-{
+function AddProjs() {
     var axProj = $j("#hdnProj").val();
     var axProjs = new Array();
     axProjs = axProj.split(",");
@@ -59,13 +59,11 @@ function AddProjs()
     }
 }
 
-function SetProj()
-{
+function SetProj() {
     try {
         $j("#hdnProj").val($j('#axSelectProj :selected').val());
     }
-    catch (ex)
-    { }
+    catch (ex) { }
 }
 
 
@@ -83,21 +81,69 @@ function OpenSigninPagetimeset() {
     }, 3000);
 }
 
+function encryptForgotPasswordRequest(plainText) {
+    var aesKey = CryptoJS.lib.WordArray.random(16);
+    var iv = CryptoJS.lib.WordArray.random(16);
+    var encrypted = CryptoJS.AES.encrypt(plainText, aesKey, {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+    });
+    var encryptor = new JSEncrypt();
+    var publicKey = window.forgotPasswordEncryptionPublicKey;
+    if (!publicKey) {
+        throw new Error("Missing encryption public key.");
+    }
+
+    encryptor.setPublicKey(publicKey.replace(/\\n/g, "\n"));
+    var encryptedAesKey = encryptor.encrypt(CryptoJS.enc.Base64.stringify(aesKey));
+    if (!encryptedAesKey) {
+        throw new Error("Could not encrypt the request.");
+    }
+
+    return {
+        payload: JSON.stringify({
+            key: encryptedAesKey,
+            data: CryptoJS.enc.Base64.stringify(iv.clone().concat(encrypted.ciphertext))
+        }),
+        key: aesKey
+    };
+}
+
+function decryptForgotPasswordResponse(encryptedData, aesKey) {
+    var combined = CryptoJS.enc.Base64.parse(encryptedData);
+    if (combined.sigBytes <= 16) {
+        throw new Error("Invalid encrypted response.");
+    }
+
+    var iv = CryptoJS.lib.WordArray.create(combined.words.slice(0, 4), 16);
+    var ciphertext = CryptoJS.lib.WordArray.create(combined.words.slice(4), combined.sigBytes - 16);
+    var decrypted = CryptoJS.AES.decrypt({ ciphertext: ciphertext }, aesKey, {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+    });
+    return CryptoJS.enc.Utf8.stringify(decrypted);
+}
+
 function CallWebservice() {
     var projectname = "";
-    var jsonData = "";
-    jsonData = {
-        "getchoices": {
-            "axpapp": $j("#hdnProj").val(),// $("#axSelectProj").val(),
-            "direct" :"true",
-           
-        }
-    }
-   // ShowDimmer(true);
+    var encryptedRequest;
     callParentNew("ShowDimmer(true)", "function");
     projectname = $j("#hdnProj").val();
     try {
-        ASB.WebService.CallRestGetChoice(JSON.stringify(jsonData), projectname, Username, SuccessCallbackActionGC, OnException);
+        var requestData = {
+            jsonData: {
+                getchoices: {
+                    axpapp: projectname,
+                    direct: "true"
+                }
+            },
+            projectname: projectname,
+            username: Username
+        };
+        encryptedRequest = encryptForgotPasswordRequest(JSON.stringify(requestData));
+        ASB.WebService.CallRestGetChoice(encryptedRequest.payload, SuccessCallbackActionGC, OnException);
     }
     catch (exp) {
         callParentNew("ShowDimmer('false')", "function");
@@ -110,8 +156,8 @@ function CallWebservice() {
             var emailid = "";
             var active = "";
             var nickname = "";
-            var json = $.parseJSON(result);
-            
+            var json = $.parseJSON(decryptForgotPasswordResponse(result, encryptedRequest.key));
+
             if (json["result"][0].result.row != "") {
                 emailid = json["result"][0].result.row[0].email;
                 if (emailid != "") {
@@ -134,8 +180,8 @@ function CallWebservice() {
             if (json["result"][0].result.row == "") {
                 showAlertDialog("error", 4020, "client");
                 return;
-            }            
-            
+            }
+
             $("#txtMl").focus();
             if (emailid != "") {
                 $("#txtMl").val(emailid);
@@ -151,8 +197,8 @@ function CallWebservice() {
             callParentNew("ShowDimmer('false')", "function");
         }
     }
-function OnException(result) {
-    callParentNew("ShowDimmer('false')", "function");
+    function OnException(result) {
+        callParentNew("ShowDimmer('false')", "function");
     }
 }
 function maskEmail(email) {
@@ -176,5 +222,18 @@ function maskEmail(email) {
     }
     return email;
 }
+function SetForgorErrorMsg(msg) {
+    let applnUrl = top.window.location.href.toLowerCase().substring("0", top.window.location.href.indexOf("/aspx/"));
+    localStorage["lnmsgforgot-" + applnUrl] = msg;
+    top.window.location.href = top.window.location.href;
+}
 
+function GetForgotErrorMsg() {
+    let applnUrl = top.window.location.href.toLowerCase().substring("0", top.window.location.href.indexOf("/aspx/"));
+    let lnmsgforgot = localStorage["lnmsgforgot-" + applnUrl];
+    if (localStorage["lnmsgforgot-" + applnUrl])
+        localStorage.removeItem("lnmsgforgot-" + applnUrl);
+    if (typeof lnmsgforgot != "undefined" && lnmsgforgot != "")
+        setTimeout(function () { showAlertDialog('error', lnmsgforgot); }, 0);
+}
 

@@ -1583,7 +1583,26 @@ function AddToDate(dateTime, i) {
 
 function Time() {
     var dt = new Date();
-    var time = dt.toTimeString();
+    var time = dt.toTimeString().split(" ")[0];
+    try {
+        if (typeof expFldname == "string" && expFldname != "" && typeof GetFieldsName == "function" && typeof GetDWBFieldType == "function") {
+            var fieldName = GetFieldsName(expFldname);
+            var fieldType = fieldName != "" ? GetDWBFieldType(fieldName) : "";
+            var isTimeField = typeof fieldType == "string" && fieldType.toLowerCase() == "time";
+            if (typeof fieldName == "string" && fieldName != "" && (fieldName.toLowerCase().startsWith("axptm_") || fieldName.toLowerCase().startsWith("axpdbtm_")))
+                isTimeField = true;
+
+            if (isTimeField) {
+                var hours = dt.getHours();
+                var minutes = ("0" + dt.getMinutes()).slice(-2);
+                if (typeof TimeFieldPattern == "function" && TimeFieldPattern(expFldname))
+                    return ("0" + hours).slice(-2) + ":" + minutes;
+
+                var hours12 = hours % 12 || 12;
+                return ("0" + hours12).slice(-2) + ":" + minutes + (hours < 12 ? " AM" : " PM");
+            }
+        }
+    } catch (ex) { }
     return time;
 }
 

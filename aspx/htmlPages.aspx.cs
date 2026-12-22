@@ -427,7 +427,7 @@ public partial class aspx_htmlPages : System.Web.UI.Page
             string errorLog = logobj.CreateLog("CallGetFileNames - Call Get HTML File Name Get Choices", sessionId, "HTMLPage", "new");
             string inputXML = "<sqlresultset axpapp='" + projectName + "' sessionid='" + sessionId + "' trace='" + errorLog + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + userName + "' ><sql>";
             //sqlQuery = "select a.html_editor_htmlsrc,b.filename,b.filetype,b.css_js_src from sect2 a, SECT4 b, HTMLSECTIONS c where a.htmlsectionsid=c.htmlsectionsid and b.htmlsectionsid =c.htmlsectionsid and c.pageno='" + pageNo + "'";
-            sqlQuery = "SELECT a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src FROM sect2 a JOIN htmlsections c ON a.htmlsectionsid = c.htmlsectionsid LEFT JOIN sect4 b ON b.htmlsectionsid = c.htmlsectionsid WHERE c.pageno = '" + pageNo + "'";
+            sqlQuery = "SELECT c.htmlsectionsid, a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src FROM sect2 a JOIN htmlsections c ON a.htmlsectionsid = c.htmlsectionsid LEFT JOIN sect4 b ON b.htmlsectionsid = c.htmlsectionsid WHERE c.pageno = '" + pageNo + "'";
             sqlQuery = util.CheckSpecialChars(sqlQuery);
             inputXML += sqlQuery + " </sql>" + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</sqlresultset>";
             logobj.CreateLog("Call Get HTML File Name Get Choices WS" + inputXML, sessionId, "CallGetFileName-HTMLPages-Ws", "");
@@ -442,6 +442,7 @@ public partial class aspx_htmlPages : System.Web.UI.Page
                 XmlDocument doc = new XmlDocument();
                 doc.LoadXml(sqlResult);
                 XmlNodeList xml = doc.SelectNodes("//row//HTML_EDITOR_HTMLSRC | //row//html_editor_htmlsrc");
+                XmlNodeList xml_page_ids = doc.SelectNodes("//row//HTMLSECTIONSID | //row//htmlsectionsid");
                 XmlNodeList xml_filename = doc.SelectNodes("//row//FILENAME | //row//filename");
                 XmlNodeList xml_filetype = doc.SelectNodes("//row//FILETYPE | //row//filetype");
                 XmlNodeList xml_css_js_src = doc.SelectNodes("//row//CSS_JS_SRC | //row//css_js_src");
@@ -449,11 +450,13 @@ public partial class aspx_htmlPages : System.Web.UI.Page
                 if (xml.Count > 0)
                 {
                     fileContent = true;
-                    string htmlresult = xml[0].InnerText;
+                    string htmlresult = HtmlPageAssetHelper.NormalizePageAssetReferences(xml[0].InnerText, pageNo);
                     string folderPath = HttpContext.Current.Server.MapPath("~/" + projectName + "/HTMLPages");
                     Directory.CreateDirectory(folderPath);
                     string filePath = Path.Combine(folderPath, htmlFileName);
                     File.WriteAllText(filePath, htmlresult, Encoding.UTF8);
+                    string imageRecordId = xml_page_ids.Count > 0 ? xml_page_ids[0].InnerText : string.Empty;
+                    HtmlPageImageHelper.RestoreMissingImages(false, null, new[] { imageRecordId });
                 }
                 if (xml_css_js_src.Count > 0)
                 {
@@ -469,13 +472,13 @@ public partial class aspx_htmlPages : System.Web.UI.Page
                         string jscssFileContent = xml_css_js_src[i].InnerText;
                         if (fileType.ToLower() == "js" && !string.IsNullOrWhiteSpace(jscssFileContent) && !string.IsNullOrWhiteSpace(jscssFileName))
                         {
-                            jscssFileName += "_" + pageNo + ".js";
+                            jscssFileName = HtmlPageAssetHelper.NormalizePageAssetFileName(jscssFileName + ".js", pageNo);
                             string filePath = Path.Combine(folderPath, jscssFileName);
                             File.WriteAllText(filePath, jscssFileContent, Encoding.UTF8);
                         }
                         else if (fileType.ToLower() == "css" && !string.IsNullOrWhiteSpace(jscssFileContent) && !string.IsNullOrWhiteSpace(jscssFileName))
                         {
-                            jscssFileName += "_" + pageNo + ".css";
+                            jscssFileName = HtmlPageAssetHelper.NormalizePageAssetFileName(jscssFileName + ".css", pageNo);
                             string filePath = Path.Combine(cssfolderPath, jscssFileName);
                             File.WriteAllText(filePath, jscssFileContent, Encoding.UTF8);
                         }

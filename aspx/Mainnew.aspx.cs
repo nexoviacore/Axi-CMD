@@ -956,7 +956,7 @@ public partial class aspx_Mainnew : System.Web.UI.Page
             "script-src 'self' 'nonce-" + CspNonce + "' 'unsafe-eval'; " +
             "script-src-attr " + scriptAttrPolicy + "; " +
             "style-src 'self' 'unsafe-inline'; " +
-            "img-src 'self' data: blob:; " +
+            "img-src 'self' https: data: blob:; " +
             "font-src 'self' data:; " +
             "connect-src " + connectSrc + "; " +
             "frame-src 'self'; " +
@@ -1013,6 +1013,14 @@ public partial class aspx_Mainnew : System.Web.UI.Page
         AddOriginFromSetting(origins, "NodeAPI");
         AddOriginFromSetting(origins, "ssoredirecturl");
 
+        try
+        {
+            if (Session["ARM_Notification_URL"] != null)
+                AddOriginFromUrl(origins, Session["ARM_Notification_URL"].ToString(), true);
+        }
+        catch (Exception ex)
+        { }
+
         // Preserve compatibility with deployments that expose Axpert APIs over HTTPS
         // on a separate host/port. The configured origins above remain preferred.
         return string.Join(" ", origins);
@@ -1022,18 +1030,27 @@ public partial class aspx_Mainnew : System.Web.UI.Page
     {
         try
         {
-            string value = ConfigurationManager.AppSettings[settingName];
-            if (string.IsNullOrWhiteSpace(value))
-                return;
-
-            Uri uri;
-            if (Uri.TryCreate(value, UriKind.Absolute, out uri) &&
-                (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
-            {
-                origins.Add(uri.GetLeftPart(UriPartial.Authority));
-            }
+            AddOriginFromUrl(origins, ConfigurationManager.AppSettings[settingName], false);
         }
         catch (Exception) { }
+    }
+
+    private void AddOriginFromUrl(HashSet<string> origins, string value, bool includeWebSocket)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return;
+
+        Uri uri;
+        if (!Uri.TryCreate(value.Trim(), UriKind.Absolute, out uri) ||
+            (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            return;
+
+        origins.Add(uri.GetLeftPart(UriPartial.Authority));
+        if (includeWebSocket)
+        {
+            string webSocketScheme = uri.Scheme == Uri.UriSchemeHttps ? "wss" : "ws";
+            origins.Add(webSocketScheme + "://" + uri.Authority);
+        }
     }
 
     protected void GetAxiLoginInfo(string axiQuery, string _thisPorj)

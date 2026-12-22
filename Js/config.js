@@ -353,6 +353,14 @@ $j(document).ready(function () {
                 appSettingList = JSON.parse(appSettingList);
             }
             if (appSettingList && appSettingList.appsettings) {
+                if (appSettingList.appsettings.hasOwnProperty(_proj) && typeof appSettingList.appsettings[_proj].AxSingleSignIn != "undefined") {
+                    let projData = appSettingList.appsettings[_proj];
+                    if (projData.AxSingleSignIn.SingleSignIn == "true")
+                        $("#chkbSingleSignin").prop("checked", true);
+                    else
+                        $("#chkbSingleSignin").prop("checked", false);
+                }
+
                 if (appSettingList.appsettings.hasOwnProperty(_proj) && typeof appSettingList.appsettings[_proj].AxpCaptcha != "undefined") {
                     let projData = appSettingList.appsettings[_proj];
                     if (projData.AxpCaptcha.CaptchaEnabled == "true")
@@ -360,7 +368,7 @@ $j(document).ready(function () {
                     else
                         $("#chkbEnableCaptch").prop("checked", false);
                     document.getElementById("selCaptchLength").value = projData.AxpCaptcha.CaptchaLength || "";
-                    document.getElementById("selCaptchStyle").value = projData.AxpCaptcha.CaptchaStyle || "";
+                    document.getElementById("selCaptchStyle").value = projData.AxpCaptcha.CaptchaStyle || "";           
 
                     $('#selCaptchaConn').trigger('change');
                 }
@@ -2650,6 +2658,15 @@ $j(document).on("change", "#selCaptchaConn", function () {
             if (appSettingList && typeof appSettingList === "string")
                 appSettingList = JSON.parse(appSettingList);
             if (appSettingList && appSettingList.appsettings && projCaptch != null) {
+                if (appSettingList.appsettings.hasOwnProperty(projCaptch) && typeof appSettingList.appsettings[projCaptch].AxSingleSignIn != "undefined") {
+                    let _projData = appSettingList.appsettings[projCaptch];
+                    if (_projData.AxSingleSignIn.SingleSignIn == "true")
+                        $("#chkbSingleSignin").prop("checked", true);
+                    else
+                        $("#chkbSingleSignin").prop("checked", false);
+                } else {
+                    $("#chkbSingleSignin").prop("checked", false);
+                }
                 if (appSettingList.appsettings.hasOwnProperty(projCaptch) && typeof appSettingList.appsettings[projCaptch].AxpCaptcha != "undefined") {
                     let projData = appSettingList.appsettings[projCaptch];
                     if (projData.AxpCaptcha.CaptchaEnabled == "true")
@@ -2659,10 +2676,11 @@ $j(document).on("change", "#selCaptchaConn", function () {
                     document.getElementById("selCaptchLength").value = projData.AxpCaptcha.CaptchaLength || "";
                     document.getElementById("selCaptchStyle").value = projData.AxpCaptcha.CaptchaStyle || "";
 
+
                     $('#selCaptchLength').trigger('change');
                     $('#selCaptchStyle').trigger('change');
                 } else {
-                    $("#chkbEnableCaptch").prop("checked", false);
+                    $("#chkbEnableCaptch").prop("checked", false);                
                     $("#selCaptchLength").val("");
                     $("#selCaptchStyle").val("");
 
@@ -2671,6 +2689,7 @@ $j(document).on("change", "#selCaptchaConn", function () {
                 }
             } else {
                 $("#chkbEnableCaptch").prop("checked", false);
+                $("#chkbSingleSignin").prop("checked", false);    
                 $("#selCaptchLength").val("");
                 $("#selCaptchStyle").val("");
 
@@ -2683,6 +2702,12 @@ $j(document).on("change", "#selCaptchaConn", function () {
     }
 });
 
+$(document).off('change.captchaSettings', "#chkbEnableCaptch").on('change.captchaSettings', "#chkbEnableCaptch", function () {
+    if (!$(this).is(':checked')) {
+        $("#selCaptchLength").val("").trigger('change');
+        $("#selCaptchStyle").val("").trigger('change');
+    }
+});
 
 function SaveCaptchaSettings() {
     var proj = $("#hdnCaptchConn").val();
@@ -2690,17 +2715,30 @@ function SaveCaptchaSettings() {
         proj = proj.split("\\")[0];
     if ($.trim(proj) === '')
         return showAlertDialog("error", "Project cannot be left empty");
-    const selCaptchLength = $("#selCaptchLength").val();
-    if (!selCaptchLength || selCaptchLength.length === 0) {
-        return showAlertDialog("error", "Captcha Length cannot be left empty");
-    }
-    const selCaptchStyle = $("#selCaptchStyle").val();
-    if (!selCaptchStyle || selCaptchStyle.length === 0) {
-        return showAlertDialog("error", "Captcha Style cannot be left empty");
-    }
     let captchaEnabled = "false";
     if ($("#chkbEnableCaptch").is(':checked'))
         captchaEnabled = "true";
+    let selCaptchLength = $("#selCaptchLength").val();
+    if ((!selCaptchLength || selCaptchLength.length === 0) && captchaEnabled == "true") {
+        return showAlertDialog("error", "Captcha Length cannot be left empty");
+    }
+    let selCaptchStyle = $("#selCaptchStyle").val();
+    if ((!selCaptchStyle || selCaptchStyle.length === 0) && captchaEnabled == "true") {
+        return showAlertDialog("error", "Captcha Style cannot be left empty");
+    }
+    if (captchaEnabled == "false") {
+        if (selCaptchLength || selCaptchStyle) {
+            return showAlertDialog("error", "Captcha is not enabled. Clear Captcha Length and Captcha Style before saving.");
+        }
+        selCaptchLength = "";
+        selCaptchStyle = "";
+        $("#selCaptchLength").val("").trigger('change');
+        $("#selCaptchStyle").val("").trigger('change');
+    }
+
+    let SingleSignInEnabled = "false";
+    if ($("#chkbSingleSignin").is(':checked'))
+        SingleSignInEnabled = "true";
     $.ajax({
         url: 'AxpertAdmin.aspx/SaveCaptchaSettingsWs',
         type: 'POST',
@@ -2711,13 +2749,14 @@ function SaveCaptchaSettings() {
             captchaEnabled: captchaEnabled,
             captchLength: selCaptchLength,
             captchStyle: selCaptchStyle,
+            singleSignIn: SingleSignInEnabled,
             csrfToken: $("#_antiforgery").val()
         }),
         dataType: 'json',
         contentType: "application/json",
         success: function (data) {
             if (data.d != "") {
-                showAlertDialog("success", "Axpert Captcha settings saved successfully");
+                showAlertDialog("success", "Axpert SignIn Page & Captcha Settings saved successfully");
                 appSettingList = JSON.parse(data.d)
             }
         }, error: function (error) {

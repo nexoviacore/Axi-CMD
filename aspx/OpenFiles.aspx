@@ -109,7 +109,7 @@
                         <ItemStyle Font-Size="Small" HorizontalAlign="Left" VerticalAlign="Middle" Width="100%" />
                         <ItemTemplate>
                             <asp:LinkButton ID="lnkfile" runat="server" CausesValidation="False" CommandName="Select"
-                                CommandArgument='<%# Bind("link")%>' Text='<%# Bind("FileName")%>'></asp:LinkButton>
+                                CommandArgument='<%# Bind("link")%>' Text='<%# HttpUtility.HtmlEncode(Eval("FileName")) %>'></asp:LinkButton>
                         </ItemTemplate>
                     </asp:TemplateField>
                 </Columns>

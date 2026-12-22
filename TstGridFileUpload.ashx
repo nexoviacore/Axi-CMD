@@ -82,6 +82,8 @@ public class TstGridFileUpload : IHttpHandler, IRequiresSessionState
             string isPathFieldEmpty = "false";
             if (destFilePath != "" && destFilePath == "nofield")
             {
+                if ((attTransId == "sect" || attTransId == "a__rp") && dcNo == "3")
+                    isPathFieldEmpty = "true";
                 destFilePath = "";
             }
             else if (destFilePath == "")

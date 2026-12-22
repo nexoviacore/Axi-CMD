@@ -131,6 +131,7 @@ var grandtoaltColor = "";
 
 var advMultilingualPdf = "";
 var isPDFExportClient = false;
+var exportFullDataClient = false;
 var previewfileinsteaddownload = false;
 var showallrecordsbutton = false;
 var isIvRefreshParentOnClose = "";
@@ -307,6 +308,10 @@ function pageLoad(sender, args) {
         $("#ivInSearchInput").attr({ 'placeholder': callParentNew('lcm')[415] });
     }
 
+    try {
+        ivirDataTableApi.search('');
+    } catch (ex) { }
+
     $("#hdnOndemandLoad").val('');
     /**
      * Entry point for initializing jquery Datatable
@@ -326,7 +331,8 @@ function pageLoad(sender, args) {
                     iVData = checkIsAxicmdPopup(iVData);
                     createIvir(iVData);
                     try {
-                        nxtScrollSize = ivDatas.length;//100; //default record size for datatable initilization
+                        largeDataBatchBinding = ivDatas.length >= 1000;
+                        nxtScrollSize = ivDatas.length;
                         defaultRecsPerPage = 100; //fetch size value
                         dtTotalRecords = getDtRecordCount();
                         checkIfNextDBRowsExist(true);
@@ -553,8 +559,10 @@ function pageLoad(sender, args) {
                 $(this).toggle($(this).text().toLowerCase().indexOf(value) > -1)
             });
         } else {
-            ivirDataTableApi.search('').columns().search('').draw();
-            ivirDataTableApi.search($(this).val()).draw();
+            ivirDataTableApi.search($(this).val());
+            ivirDataTableApi.columns().search('');
+            ivirDataTableApi.draw();
+            $(".dts_label").addClass("d-none");
         }        
     }
 
@@ -573,6 +581,12 @@ function pageLoad(sender, args) {
         }
     }).on("mouseover", function () {
         $(this).focus()
+    });
+    $("#ivInSearchInput").off("keydown.searchLoadedRecords").on("keydown.searchLoadedRecords", function (e) {
+        if (e.which == 13) {
+            e.preventDefault();
+            e.stopPropagation();
+        }
     });
 
     if (requestJSON && iviewButtonStyle != "old") {
@@ -594,7 +608,8 @@ function pageLoad(sender, args) {
             setTimeout(function () {
                 setTimeout(() => {
                     $("#ivInSearchInput").focus();
-                    getNextDtRecords(0);
+                    /*getNextDtRecords(0);*/
+                    requestNextRecords();
                 }, 0);
             }, 100);
         }
@@ -906,6 +921,10 @@ function getIviewRecordCount() {
                     closingIndex = closingIndex > -1 ? closingIndex : e.length;
                     totRowCount = parseInt(e.substring("<totalrows>".length, closingIndex), 10);
                     $("#lblNoOfRecs").html(" " + totRowCount);
+                    if (largeDataBatchBinding) {
+                        var filteredRows = ivirDataTableApi && ivirDataTableApi.search() ? ` (${ivirDataTableApi.rows(":not(.specialRow)", { search: 'applied' }).count()})` : "";
+                        $("#lblCurPage").html('Rows: 1-' + dtDbTotalRecords + ' of ' + totRowCount + filteredRows);
+                    }
 
                 } else {
 
@@ -8844,7 +8863,6 @@ function CallPicklistService(fldname, value, pageNo, pagesize, id) {
                 return;
             }
             if (data.d.toLowerCase().indexOf("\"error\":") > -1) {
-                ;
                 showAlertDialog("error", appGlobalVarsObject.lcm[10]);
                 ShowDimmer(false);
             } else {
@@ -9276,7 +9294,12 @@ function CallSearchOpen(plEle = "") {
             GetParamValues("clear");
             let thisDfVal = window[`dfval${plEle.id}`] || "";
             let thisPType = $(window[`${plEle.id}`]).hasClass('trySelect');
-            var plAdvanceSearchUrl = `./iviewAutoComplete.aspx?isIV=${!isListView}&srchTxt=${""}&fldname=${plEle.id}&fldcaption=${CheckParamNameSplChars(plEle.dataset.caption)}&transid=${iName}&key=${$("#hdnKey").val()}&params=${CheckParamNameSplChars($("#hdnparamValues").val())}&dF=${thisDfVal}&isSelect=${thisPType}`;
+            let fldCaption = (plEle.dataset.caption || "").trim();
+            if (fldCaption === "") {
+                let captionLabel = $(plEle).closest("td").find("label.cap").first().text().trim();
+                fldCaption = captionLabel || plEle.id;
+            }
+            var plAdvanceSearchUrl = `./iviewAutoComplete.aspx?isIV=${!isListView}&srchTxt=${""}&fldname=${encodeURIComponent(plEle.id)}&fldcaption=${encodeURIComponent(fldCaption)}&transid=${encodeURIComponent(iName)}&key=${encodeURIComponent($("#hdnKey").val())}&params=${encodeURIComponent(CheckParamNameSplChars($("#hdnparamValues").val()))}&dF=${encodeURIComponent(thisDfVal)}&isSelect=${thisPType}`;
 
             var plAdvSearchHtml = `<iframe id="loadPopUpPage" name="loadPopUpPage" class="col-12 flex-column-fluid w-100 h-100 p-0 my-n1" src="${plAdvanceSearchUrl}" frameborder="0" allowtransparency="True"></iframe>`;
 
@@ -9711,6 +9734,8 @@ function resetSmartViewVariables() {
     nxtScrollSize = ivDatas.length;//100;
     defaultRecsPerPage = 100;
     checkNextDBRowsExist = true;
+    largeDataBatchBinding = false;
+    nextPageRequestPending = false;
     dtPageNo = 1;
     dtTotalRecords = 0;
     dtDbTotalRecords = 0;
@@ -10148,8 +10173,11 @@ function getAllRecords() {
                             ShowDimmer(true);
                             setTimeout(function () {
                                 setTimeout(() => {
-                                    if (exportType != "excel")
+                                    if (exportType != "excel") {
+                                        if (exportType != "pdf")
+                                            exportFullDataClient = true;
                                         getNextDtRecords(0);
+                                    }
                                     else
                                         showExportConfirmforARM('excel');
                                 }, 0);
@@ -10366,12 +10394,17 @@ function getNextDtRecords(pageNo) {
     }
     if (typeof checkNextShowAllRows != "undefined" && checkNextShowAllRows)
         defaultRecsPerPage = '500';
-
+    let newPageNo = pageNo;
     if (typeof advMultilingualPdf != "undefined" && advMultilingualPdf == true && pageNo == 0 && isPDFExportClient) {
         defaultRecsPerPage = '50000';
-        pageNo = 1;
+        newPageNo = 1;
     }
     isPDFExportClient = false;
+    if (pageNo == 0 && exportFullDataClient) {
+        defaultRecsPerPage = '50000';
+        newPageNo = 1;
+    }
+    exportFullDataClient = false;
     if (paramX != "") {
         const aesKey = CryptoJS.lib.WordArray.random(16);
         const iv = CryptoJS.lib.WordArray.random(16);
@@ -10402,7 +10435,7 @@ function getNextDtRecords(pageNo) {
             ivKey,
             instanceId: _instanceId,
             recsPerPage: defaultRecsPerPage,
-            pageno: pageNo,
+            pageno: newPageNo,
             paramX,
             lvXml,
             lvStructure: $("#hdnLvChangedStructure").val()
@@ -10430,14 +10463,10 @@ function getNextDtRecords(pageNo) {
                             ivDatas = processRowData(parsedData.data);
                             dtDbTotalRecords = getDtRecordCount(); //update total record count on every page change
 
-                            // if (exportType && ivDatas.length >= 1000) {
-                            lazyBinding = true;
-                            ivirDatatable.DataTable.settings[0].oInit.scroller = true;
-                            $(ivirTable).trigger($.Event('preInit' + '.dt'), ivirDatatable.DataTable.settings);
-                            $(ivirTable).trigger($.Event('init' + '.dt'), ivirDatatable.DataTable.settings);
-                            $(".dts_label").addClass("d-none");
-                            setSmartViewHeight();
-                            // }
+                            largeDataBatchBinding = ivDatas.length >= 1000;
+                            lazyBinding = false;
+                            autoAppendRecords = false;
+                            nxtScrollSize = ivDatas.length;
 
                             checkNextDBRowsExist = false;
                             $("#ivInSearchInputButton").addClass("d-none");
@@ -10466,6 +10495,7 @@ function getNextDtRecords(pageNo) {
                                 $("#lnkShowAll").remove();
                                 $("#lblCurPage").text('Rows: 1-' + dtDbTotalRecords + ' of ');
                                 $("#lblNoOfRecs").text(dtDbTotalRecords);
+                                hideDataTableLoading();
                                 ShowDimmer(false);
                                 return;
                             }
@@ -10536,8 +10566,8 @@ function getNextDtRecords(pageNo) {
 
                                 dtDbTotalRecords = getDtRecordCount(); //update total record count on every page change
 
-                                var currScrollSize = nxtScrollSize > ivDatas.length ? ivDatas.length : nxtScrollSize;
-                                nxtScrollSize = ivDatas.length;
+                                var rowsToAppendEnd = ivDatas.length;
+                                nxtScrollSize = rowsToAppendEnd;
 
                                 checkIfNextDBRowsExist();
                                 try {
@@ -10552,7 +10582,7 @@ function getNextDtRecords(pageNo) {
                                     }
                                 }
                                 pageScrollToEnd = true;
-                                ivirDataTableApi.rows.add(ivDatas.slice(currRowSize, ivDatas.length)).draw(false);  //append next records to the datatable & redraw it
+                                ivirDataTableApi.rows.add(ivDatas.slice(currRowSize, rowsToAppendEnd)).draw(false);  //append next records to the datatable & redraw it
 
                                 $(".dataTables_scrollBody").scrollTop(scrollTopPosition);
                                 pageScrollToEnd = false;
@@ -10577,6 +10607,7 @@ function getNextDtRecords(pageNo) {
                                 $("#lnkShowAll").remove();
                                 $("#lblCurPage").text('Rows: 1-' + dtDbTotalRecords + ' of ');
                                 $("#lblNoOfRecs").text(dtDbTotalRecords);
+                                hideDataTableLoading();
                             }
                         }
                         ShowHugeDataStatusDiv(parsedData);
@@ -10611,18 +10642,21 @@ function getNextDtRecords(pageNo) {
             AxWaitCursor(false);
 
             exportType = "";
+            hideDataTableLoading();
         },
         failure: function (response) {
             $("#ivInSearchInputButtonLoader").addClass("d-none");
             AxWaitCursor(false);
             ShowDimmer(false);
             exportType = "";
+            hideDataTableLoading();
         },
         error: function (response) {
             $("#ivInSearchInputButtonLoader").addClass("d-none");
             AxWaitCursor(false);
             ShowDimmer(false);
             exportType = "";
+            hideDataTableLoading();
         }
     });
 }
@@ -11934,6 +11968,321 @@ function difference(object, base) {
     return changes(object, base);
 }
 
+var trySelectOptionCache = Object.create(null);
+
+function clearTrySelectOptionCache() {
+    trySelectOptionCache = Object.create(null);
+}
+
+function getTrySelectParameterName(select) {
+    var name = select.id || select.name || "";
+    var nameParts = name.split("~");
+    return nameParts.length > 1 ? nameParts[1] : nameParts[0];
+}
+
+function getTrySelectOptionAttributes(option) {
+    var attributes = {};
+    $.each(option.attributes || [], function (index, attribute) {
+        if (attribute.name.indexOf("data-optionsss") === 0 || attribute.name.indexOf("data-dtypeee") === 0) {
+            attributes[attribute.name] = attribute.value;
+        }
+    });
+    $.each($(option).data() || {}, function (name, value) {
+        if (name.indexOf("optionsss") === 0 || name.indexOf("dtypeee") === 0) {
+            attributes["data-" + name] = value;
+        }
+    });
+    return attributes;
+}
+
+function getTrySelectCache(select) {
+    var fieldName = getTrySelectParameterName(select);
+    var parameterNames = Array.isArray(parentArr) ? parentArr : [];
+    var fieldIndex = parameterNames.findIndex(function (name) {
+        return getTrySelectParameterName({ id: name }) === fieldName;
+    });
+    var dependencyNames = fieldIndex < 0
+        ? parameterNames.filter(function (name) {
+            return getTrySelectParameterName({ id: name }) !== fieldName;
+        })
+        : parameterNames.slice(0, fieldIndex);
+    var dependencyValues = dependencyNames.map(function (name) {
+        var control = document.getElementById(name);
+        return [name, control ? $(control).val() : null];
+    });
+    var dependencySignature = JSON.stringify(dependencyValues);
+    var cache = trySelectOptionCache[fieldName];
+    if (!cache || cache.dependencySignature !== dependencySignature) {
+        var $select = $(select);
+        var initialOptions = $select.find("option").toArray().filter(function (option) {
+            return option.value !== "";
+        }).map(function (option) {
+            return {
+                id: option.value,
+                text: $(option).text(),
+                optionAttributes: getTrySelectOptionAttributes(option)
+            };
+        });
+        cache = trySelectOptionCache[fieldName] = {
+            dependencySignature: dependencySignature,
+            initialOptions: initialOptions,
+            allOptions: null,
+            searches: Object.create(null),
+            loading: false,
+            pending: []
+        };
+    }
+    return cache;
+}
+
+function getTrySelectCellValue(cell) {
+    if (cell && typeof cell === "object") {
+        if (typeof cell["#text"] !== "undefined")
+            return cell["#text"];
+        if (typeof cell["#cdata-section"] !== "undefined")
+            return cell["#cdata-section"];
+        return "";
+    }
+    return cell == null ? "" : cell;
+}
+
+function getTrySelectTotalRows(response, fallback) {
+    var value = response && (response.totalrows || response["@totalrows"]);
+    var totalRows = parseInt(getTrySelectCellValue(value), 10);
+    return isNaN(totalRows) ? fallback : totalRows;
+}
+
+function getTrySelectResponseItems(response, fieldName) {
+    if (!response || !response.row)
+        return [];
+
+    var rows = Array.isArray(response.row) ? response.row : [response.row];
+    return rows.map(function (row) {
+        var columns = Object.keys(row || {}).filter(function (key) {
+            return key.charAt(0) !== "@";
+        });
+        if (!columns.length)
+            return null;
+
+        var optionAttributes = {};
+        columns.forEach(function (column, index) {
+            var cell = row[column];
+            var columnName = index === 0 ? fieldName : column;
+            optionAttributes["data-optionsss" + columnName] = getTrySelectCellValue(cell);
+            var dataType = cell && typeof cell === "object" ? (cell["@dt"] || cell.dt) : "";
+            if (index > 0 && dataType)
+                optionAttributes["data-dtypeee" + columnName] = dataType;
+        });
+
+        var text = paramsSplCharsCheck(getTrySelectCellValue(row[columns[0]]).toString());
+        return {
+            id: text,
+            text: text,
+            optionAttributes: optionAttributes
+        };
+    }).filter(function (item) {
+        return item !== null;
+    });
+}
+
+function getPagedSqlSelectResults(cache, term, page, totalRows) {
+    var termKey = term.toLowerCase();
+    var filteredItems = cache.allOptions
+        ? (cache.searches[termKey] || (cache.searches[termKey] = cache.allOptions.filter(function (item) {
+            return item.text.toLowerCase().indexOf(termKey) !== -1;
+        })))
+        : cache.initialOptions.filter(function (item) {
+            return !termKey || item.text.toLowerCase().indexOf(termKey) !== -1;
+        });
+    var start = (page - 1) * 100;
+    return {
+        items: filteredItems.slice(start, start + 100),
+        total_count: cache.allOptions ? filteredItems.length : totalRows,
+        page: page,
+        more: cache.allOptions
+            ? start + 100 < filteredItems.length
+            : totalRows > start + 100
+    };
+}
+
+function updatePagedSqlSelectControl(select, items) {
+    var $select = $(select);
+    var selectedValue = $select.val();
+    var emptyText = $select.find('option[value=""]').first().text() || appGlobalVarsObject.lcm[441];
+    var visibleItems = items.slice(0, 100);
+    if (selectedValue && !visibleItems.some(function (item) {
+        return item.id === selectedValue;
+    })) {
+        var selectedItem = items.find(function (item) {
+            return item.id === selectedValue;
+        }) || { id: selectedValue, text: selectedValue };
+        if (visibleItems.length === 100)
+            visibleItems[visibleItems.length - 1] = selectedItem;
+        else
+            visibleItems.push(selectedItem);
+    }
+
+    $select.empty();
+    $select.append(new Option(emptyText, "", false, false));
+    visibleItems.forEach(function (item) {
+        var option = new Option(item.text, item.id, false, item.id === selectedValue);
+        $.each(item.optionAttributes || {}, function (name, value) {
+            option.setAttribute(name, value);
+        });
+        $select.append(option);
+    });
+    $select.val(selectedValue || "");
+}
+
+function getDependentPagedSqlSelects(result) {
+    var dependentSelects = [];
+    var xml = CreateXmlObject(result);
+    var roots = xml.getElementsByTagName("sqlresultset");
+    if (!roots.length)
+        return dependentSelects;
+
+    var parameterNodes = roots[0].childNodes;
+    for (var index = 0; index < parameterNodes.length; index++) {
+        var parameterNode = parameterNodes[index];
+        if (parameterNode.nodeType !== 1 || parameterNode.getAttribute("cat") !== "params")
+            continue;
+
+        var nameNode = parameterNode.getElementsByTagName("a0")[0];
+        if (!nameNode)
+            continue;
+        var select = document.getElementById($.trim(nameNode.textContent));
+        if (!select || !select.hasAttribute("data-remote-sql-select"))
+            continue;
+
+        var response = parameterNode.getElementsByTagName("response")[0];
+        var rowCount = response ? response.getElementsByTagName("row").length : 0;
+        if (response && rowCount === 0) {
+            for (var rowIndex = 0; rowIndex < response.childNodes.length; rowIndex++) {
+                var responseChild = response.childNodes[rowIndex];
+                if (responseChild.nodeType === 1 && responseChild.nodeName.toLowerCase() !== "totalrows")
+                    rowCount++;
+            }
+        }
+        var totalRowsNode = response && response.getElementsByTagName("totalrows")[0];
+        var totalRowsValue = response && (response.getAttribute("totalrows") || response.getAttribute("@totalrows"));
+        if (!totalRowsValue && totalRowsNode)
+            totalRowsValue = totalRowsNode.textContent;
+        var totalRows = parseInt(totalRowsValue, 10);
+        if (isNaN(totalRows))
+            totalRows = rowCount >= 100 ? 101 : rowCount;
+
+        dependentSelects.push({ select: select, totalRows: totalRows });
+    }
+    return dependentSelects;
+}
+
+function wrapDependentPagedSqlSelects() {
+    var originalHandler = window.SuccGetDependents;
+    if (typeof originalHandler !== "function" || originalHandler._pagedSqlSelectWrapped)
+        return;
+
+    var wrappedHandler = function (result, eventArgs) {
+        var dependentSelects = getDependentPagedSqlSelects(result);
+        var handlerResult = originalHandler.apply(this, arguments);
+        dependentSelects.forEach(function (dependent) {
+            var select = dependent.select;
+            var fieldName = getTrySelectParameterName(select);
+            var $select = $(select);
+            var wasOpen = $select.data("select2") && $select.data("select2").isOpen();
+            delete trySelectOptionCache[fieldName];
+            $select.attr("data-totalrows", dependent.totalRows);
+            if (dependent.totalRows > 100) {
+                createPagedSqlSelect(select);
+                if (wasOpen)
+                    $select.select2("open");
+            } else if ($select.attr("data-paged-sql-select") === "true") {
+                $select.off("select2:selecting.trySelectAttributes select2:open");
+                $select.select2("destroy").removeAttr("data-paged-sql-select");
+                createSmartSelect("#" + select.id);
+                if (wasOpen)
+                    $select.select2("open");
+            }
+        });
+        return handlerResult;
+    };
+    wrappedHandler._pagedSqlSelectWrapped = true;
+    window.SuccGetDependents = wrappedHandler;
+}
+
+function createPagedSqlSelect(select) {
+    var $select = $(select);
+    var fieldName = getTrySelectParameterName(select);
+
+    $select.off("select2:selecting.trySelectAttributes select2:open");
+    if ($select.hasClass("select2-hidden-accessible"))
+        $select.select2("destroy");
+
+    $select.attr("data-paged-sql-select", "true").select2({
+        allowClear: true,
+        placeholder: appGlobalVarsObject.lcm[441],
+        minimumInputLength: 0,
+        ajax: {
+            delay: 250,
+            data: function (params) {
+                return params;
+            },
+            transport: function (params, success, failure) {
+                var term = $.trim(params.data.term || "");
+                var page = parseInt(params.data.page, 10) || 1;
+                var totalRows = parseInt($select.attr("data-totalrows"), 10) || 0;
+                var hasRemoteRows = totalRows > 100;
+                var cache = getTrySelectCache(select);
+                if (cache.loading) {
+                    refreshPagedSqlSelect(select, false, function () {
+                        success(getPagedSqlSelectResults(cache, term, page, totalRows));
+                    }, failure);
+                    return { abort: function () { } };
+                }
+                if (!hasRemoteRows || cache.allOptions) {
+                    success(getPagedSqlSelectResults(cache, term, page, totalRows));
+                    return { abort: function () { } };
+                }
+
+                if (term.length < 2 && page === 1) {
+                    success(getPagedSqlSelectResults(cache, term, page, totalRows));
+                    return { abort: function () { } };
+                }
+
+                refreshPagedSqlSelect(select, false, function () {
+                    var refreshedCache = getTrySelectCache(select);
+                    success(getPagedSqlSelectResults(refreshedCache, term, page, totalRows));
+                }, function (error) {
+                    failure(error);
+                });
+                return { abort: function () { } };
+            },
+            processResults: function (response) {
+                return {
+                    results: response.items || [],
+                    pagination: {
+                        more: response.more === true
+                    }
+                };
+            }
+        }
+    }).on("select2:selecting.trySelectAttributes", function (selectEv) {
+        var data = selectEv.params.args && selectEv.params.args.data;
+        if (!data || !data.id)
+            return;
+
+        var $option = $select.find("option").filter(function () {
+            return this.value === data.id;
+        }).first();
+        if (!$option.length)
+            $option = $(new Option(data.text, data.id, false, false)).appendTo($select);
+        $.each(data.optionAttributes || {}, function (name, value) {
+            $option.attr(name, value);
+        });
+    }).on("select2:open", function (selectEv) {
+        _extendSelect2OpenOptions(selectEv);
+    });
+}
+
 function createSmartSelect(paramName) {
     const _thisSmartSelect = $(paramName);
 
@@ -11944,6 +12293,153 @@ function createSmartSelect(paramName) {
         _extendSelect2OpenOptions(selectEv);
     });
 }
+
+function refreshPagedSqlSelect(select, clearPCache, onLoaded, onError) {
+    var $select = $(select);
+    var fieldName = getTrySelectParameterName(select);
+    GetParamValues("clear");
+    var cache = getTrySelectCache(select);
+    if (cache.loading) {
+        cache.pending.push({ onLoaded: onLoaded, onError: onError });
+        return;
+    }
+    if (cache.allOptions && !clearPCache) {
+        if (onLoaded)
+            onLoaded(cache);
+        return;
+    }
+
+    if (clearPCache) {
+        cache.allOptions = null;
+        cache.searches = Object.create(null);
+        ShowDimmer(true);
+    }
+    cache.loading = true;
+    $j.ajax({
+        type: "POST",
+        url: "../aspx/iview.aspx/GetIviewSelectData",
+        contentType: "application/json;charset=utf-8",
+        dataType: "json",
+        data: JSON.stringify({
+            iviewName: iName,
+            pageNo: "0",
+            pageSize: "0",
+            fieldName: fieldName,
+            fieldValue: "",
+            depParamVal: $j("#hdnparamValues").val(),
+            clearPCache: clearPCache ? "true" : "false"
+        }),
+        success: function (data) {
+            try {
+                if (!data || CheckSessionTimeout(data.d))
+                    throw new Error("Session expired while loading parameter options.");
+                if (data.d.toLowerCase().indexOf("\"error\":") > -1)
+                    throw new Error(appGlobalVarsObject.lcm[10]);
+
+                var json = JSON.parse(data.d);
+                var response = json.sqlresultset && json.sqlresultset.response;
+                var items = getTrySelectResponseItems(response, fieldName);
+                var totalCount = getTrySelectTotalRows(response, items.length);
+
+                cache.initialOptions = items;
+                cache.allOptions = items;
+                cache.searches = Object.create(null);
+                cache.loading = false;
+                $select.attr("data-totalrows", totalCount);
+                updatePagedSqlSelectControl(select, items);
+                var pending = cache.pending.splice(0);
+                if (onLoaded)
+                    onLoaded(cache);
+                pending.forEach(function (request) {
+                    if (request.onLoaded)
+                        request.onLoaded(cache);
+                });
+                if (clearPCache) {
+                    ShowDimmer(false);
+                    AxWaitCursor(false);
+                }
+            } catch (error) {
+                showAlertDialog("error", error.message);
+                cache.loading = false;
+                var failed = cache.pending.splice(0);
+                if (onError)
+                    onError(error);
+                failed.forEach(function (request) {
+                    if (request.onError)
+                        request.onError(error);
+                });
+                if (clearPCache) {
+                    ShowDimmer(false);
+                    AxWaitCursor(false);
+                }
+            }
+        },
+        error: function (xhr, status) {
+            if (status === "abort")
+                return;
+            cache.loading = false;
+            showAlertDialog("error", appGlobalVarsObject.lcm[10]);
+            var failed = cache.pending.splice(0);
+            if (onError)
+                onError(xhr);
+            failed.forEach(function (request) {
+                if (request.onError)
+                    request.onError(xhr);
+            });
+            if (clearPCache) {
+                ShowDimmer(false);
+                AxWaitCursor(false);
+            }
+        }
+    });
+}
+
+function initializePagedSqlSelectSupport(forceReinitialize) {
+    wrapDependentPagedSqlSelects();
+    $("select.trySelect[data-totalrows]").each(function () {
+        var $select = $(this);
+        if ((parseInt($select.attr("data-totalrows"), 10) || 0) <= 100)
+            return;
+        getTrySelectCache(this);
+        if (forceReinitialize || !$select.hasClass("select2-hidden-accessible") ||
+            $select.attr("data-paged-sql-select") !== "true") {
+            createPagedSqlSelect(this);
+        }
+    });
+
+    $(document).off("click.pagedSqlSelectRefresh").on("click.pagedSqlSelectRefresh", "a[id^='refreshParam']", function (event) {
+        var select = document.getElementById($(this).data("refresh"));
+        if (!select || !$(select).hasClass("trySelect") || $(select).attr("data-paged-sql-select") !== "true") {
+            return;
+        }
+
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        callParentNew("loadFrame()", "function");
+        refreshPagedSqlSelect(select, true, function () {
+            var instance = $(select).data("select2");
+            if (instance)
+                instance.trigger("query", { term: "", page: 1 });
+        });
+    });
+}
+
+$(function () {
+    initializePagedSqlSelectSupport();
+
+    if (window.Sys && Sys.WebForms && Sys.WebForms.PageRequestManager) {
+        var pageRequestManager = Sys.WebForms.PageRequestManager.getInstance();
+        if (!pageRequestManager._pagedSqlSelectHandlersRegistered) {
+            pageRequestManager.add_beginRequest(clearTrySelectOptionCache);
+            pageRequestManager.add_endRequest(function () {
+                window.setTimeout(function () {
+                    initializePagedSqlSelectSupport(true);
+                }, 0);
+            });
+            pageRequestManager._pagedSqlSelectHandlersRegistered = true;
+        }
+    }
+});
 
 function createSmartSelectDF(paramName) {
     const _thisSmartSelect = $(paramName);
@@ -12534,7 +13030,7 @@ function CallSelectRefreshParam(fldname, value, pageNo, pagesize, id, ClearPCach
         contentType: "application/json;charset=utf-8",
         data: '{iviewName: "' + iName + '",pageNo: "' + pageNo +
             '",pageSize: "' + pagesize + '",fieldName :"' + fldname + '",fieldValue :"' +
-            value + '",depParamVal:"' + $j("#hdnparamValues").val() + '",clearPCache:"' + ClearPCache +'"}',
+            value + '",depParamVal:"' + $j("#hdnparamValues").val() + '",clearPCache:"' + ClearPCache + '"}',
         dataType: "json",
         success: function (data) {
             var resultString = "";
@@ -12543,8 +13039,7 @@ function CallSelectRefreshParam(fldname, value, pageNo, pagesize, id, ClearPCach
                 return;
             }
             if (data.d.toLowerCase().indexOf("\"error\":") > -1) {
-                ;
-                    showAlertDialog("error", appGlobalVarsObject.lcm[10]);
+                showAlertDialog("error", appGlobalVarsObject.lcm[10]);
                 ShowDimmer(false);
             } else {
                 try {
@@ -12583,12 +13078,13 @@ function CallSelectRefreshParam(fldname, value, pageNo, pagesize, id, ClearPCach
                     var newOption = new Option(data.text, data.id, false, false);
                     $(`#${id}`).append(newOption).trigger('change');
                     $(`#${id}`).select2({ data: _pS2InitOpt });
-                    $(`#${id}`).select2('close');                    
+                    $(`#${id}`).select2('close');
                     createSmartSelect(`#${id}`);
                     $(`#${id}`).select2('open');
                     ShowDimmer(false);
                     AxWaitCursor(false);
                 } catch (ex) {
+                    showAlertDialog("error", ex.message);
                     ShowDimmer(false);
                     AxWaitCursor(false);
                 }
@@ -13084,6 +13580,11 @@ function GetSmartViewSettings() {
 }
 
 function ShowHugeDataStatusDiv(parsedData) {
+    function updateOnDemandRowsExist() {
+        checkNextDBRowsExist = !(/^\d+$/.test(String(totRowCount)) &&
+            Number(totRowCount) > 0 && getDtRecordCount() >= Number(totRowCount));
+    }
+
     $("#hdnOndemandLoad").val('');
     if (typeof parsedData?.msg?.msg != "undefined" && parsedData?.msg?.msg != "" && !checkNextShowAllRows) {
         $("#ivInSearchInputButton").removeClass("d-none");
@@ -13123,7 +13624,7 @@ function ShowHugeDataStatusDiv(parsedData) {
                     text: `<div class="confirm-action-Exports"><img src="../images/IviewIcons/load-on-demand.png" alt="Continue with loading on demand"></div>`,
                     //btnClass: 'btn btn-active-primary',
                     action: function () {
-                        checkNextDBRowsExist = true;
+                        updateOnDemandRowsExist();
                         disableBackDrop('destroy');
                         ConfirmDeleteCB.close();
                         return;
@@ -13182,7 +13683,7 @@ function ShowHugeDataStatusDiv(parsedData) {
         });
     } else {
         if (checkNextShowAllRows) {
-            checkNextDBRowsExist = true;
+            updateOnDemandRowsExist();
             $("#ivInSearchInputButton").removeClass("d-none");
         }
     }

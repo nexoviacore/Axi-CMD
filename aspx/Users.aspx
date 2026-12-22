@@ -1,4 +1,4 @@
-<%@ Page Language="C#" AutoEventWireup="true" CodeFile="Users.aspx.cs" Inherits="aspx_Users" EnableEventValidation="false" %>
+<%@ Page Language="C#" AutoEventWireup="true" CodeFile="Users.aspx.cs" Inherits="aspx_Users" EnableEventValidation="true" %>
 
 <!DOCTYPE html>
 <html>
@@ -101,7 +101,7 @@
     <script src="../Js/md5.min.js" type="text/javascript"></script>
     <script src="../Js/jquery.msgBox.min.js?v=2" type="text/javascript"></script>
     <script type="text/javascript">
-        Enableoldtheme = '<%=HttpContext.Current.Session["AxEnableOldTheme"].ToString() %>';
+        Enableoldtheme = '<%= string.Equals(Convert.ToString(HttpContext.Current.Session["AxEnableOldTheme"]), "true", StringComparison.OrdinalIgnoreCase) ? "true" : "false" %>';
     </script>
 
 

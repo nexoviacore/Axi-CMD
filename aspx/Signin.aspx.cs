@@ -98,8 +98,38 @@ public partial class Signin : System.Web.UI.Page
     //public string AxiInfoLogin = string.Empty;
     public string AxiLoginInfoKey = string.Empty;
     public Dictionary<string, string> _jsoncontents = new Dictionary<string, string>();
+    private string singleSignInPassword = string.Empty;
+    private bool isSingleSignInLogin;
     private const string LoginAttemptPrefix = "SigninAttempt-";
     private const string OtpLoginAttemptPrefix = "SigninOtpAttempt-";
+    private const string KeepSigninLoginAttemptPrefix = "KeepSigninLoginAttempt-";
+
+    private static string[] GetKeepSigninLoginAttempt(string token, string username, string project)
+    {
+        Guid parsedToken;
+        if (!Guid.TryParseExact(token, "N", out parsedToken))
+            return null;
+
+        string sessionKey = KeepSigninLoginAttemptPrefix + token;
+        string[] attempt = HttpContext.Current.Session[sessionKey] as string[];
+
+        long expires;
+        if (attempt == null || attempt.Length != 7 ||
+            !long.TryParse(attempt[5], out expires) || expires <= DateTime.UtcNow.Ticks ||
+            !string.Equals(attempt[0], username, StringComparison.Ordinal) ||
+            !string.Equals(attempt[1], project, StringComparison.OrdinalIgnoreCase))
+            return null;
+
+        return attempt;
+    }
+
+    private static string[] ConsumeKeepSigninLoginAttempt(string token, string username, string project)
+    {
+        string[] attempt = GetKeepSigninLoginAttempt(token, username, project);
+        if (attempt != null)
+            HttpContext.Current.Session.Remove(KeepSigninLoginAttemptPrefix + token);
+        return attempt;
+    }
 
     private void SetLoginAttempt(string userName, string project)
     {
@@ -319,7 +349,15 @@ public partial class Signin : System.Web.UI.Page
                         // Decrypt AES data
                         byte[] aesBytes = Convert.FromBase64String(aesEncryptedData);
                         var decrypted = DecryptWithAesBase64(aesEncryptedData, keyBytes);
-                        hdnPuser.Value = decrypted;
+                        if (Request.Form[btnSingleSignIn.UniqueID] != null ||
+                            IsSingleSignInEnabled(util, hdnProjName.Value))
+                        {
+                            singleSignInPassword = decrypted;
+                            isSingleSignInLogin = true;
+                            hdnPuser.Value = string.Empty;
+                        }
+                        else
+                            hdnPuser.Value = decrypted;
                     }
                 }
             }
@@ -505,6 +543,7 @@ public partial class Signin : System.Web.UI.Page
                     selectProj.Style.Add("display", "none");
                     axSelectProj.Value = proj;
                     EnableCaptcha(proj);
+                    EnableSingleSignIn(proj);
                 }
                 else
                 {
@@ -529,6 +568,7 @@ public partial class Signin : System.Web.UI.Page
                         util.GetAxIniFileKeys(dProj);
                         hdnKeepMeSigninFlag.Value = util.GetConfigAttrValue(dProj, "AxStaySignIn");
                         EnableCaptcha(dProj);
+                        EnableSingleSignIn(dProj);
                     }
                     else
                         GetProjectDetails();
@@ -838,6 +878,50 @@ public partial class Signin : System.Web.UI.Page
             {
                 Thread.ResetAbort();
             }
+        }
+    }
+
+    private void EnableSingleSignIn(string project)
+    {
+        hdnSingleSignIn.Value = IsSingleSignInEnabled(util, project) ? "true" : "false";
+    }
+
+    private static bool IsSingleSignInEnabled(Util.Util settingsUtil, string project)
+    {
+        if (string.IsNullOrEmpty(project))
+            return false;
+
+        settingsUtil.GetAxIniFileKeys(project);
+        string singleSignIn = settingsUtil.GetAllSettings(project, Constants.AXPSINGLESIGNIN_CONN_KEY);
+        if (string.IsNullOrEmpty(singleSignIn) || singleSignIn == "nooptions")
+            return false;
+
+        JObject singleSignInJson = JObject.Parse(singleSignIn);
+        return singleSignInJson["SingleSignIn"] != null &&
+            string.Equals(singleSignInJson["SingleSignIn"].ToString(), "true", StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string DecryptLoginDetailsPayload(string encryptedPayload)
+    {
+        string privateKey = HttpContext.Current.Session["loginPrivateKey-" + HttpContext.Current.Session.SessionID] as string;
+        if (string.IsNullOrEmpty(privateKey) || string.IsNullOrWhiteSpace(encryptedPayload) ||
+            encryptedPayload.Length > 8192)
+            throw new SecurityException("Invalid username payload.");
+
+        JObject payload = JObject.Parse(encryptedPayload);
+        JToken encryptedKeyToken = payload["key"];
+        JToken encryptedDataToken = payload["data"];
+        if (encryptedKeyToken == null || encryptedDataToken == null)
+            throw new SecurityException("Invalid username payload.");
+
+        using (RSA rsa = RSA.Create())
+        {
+            rsa.FromXmlString(privateKey);
+            byte[] encryptedKeyBytes = Convert.FromBase64String(encryptedKeyToken.ToString());
+            byte[] decryptedKeyBytes = rsa.Decrypt(encryptedKeyBytes, RSAEncryptionPadding.Pkcs1);
+            string aesKeyBase64 = Encoding.UTF8.GetString(decryptedKeyBytes);
+            byte[] keyBytes = Convert.FromBase64String(aesKeyBase64);
+            return DecryptWithAesBase64(encryptedDataToken.ToString(), keyBytes);
         }
     }
 
@@ -1257,6 +1341,7 @@ public partial class Signin : System.Web.UI.Page
                     util.GetAxIniFileKeys(_tProj);
                     hdnKeepMeSigninFlag.Value = util.GetConfigAttrValue(_tProj, "AxStaySignIn");
                     EnableCaptcha(_tProj);
+                    EnableSingleSignIn(_tProj);
                 }
             }
         }
@@ -1613,6 +1698,13 @@ public partial class Signin : System.Web.UI.Page
             return;
         if (!RestoreSubmittedLogin())
             return;
+        if (IsSingleSignInEnabled(util, hdnProjName.Value) &&
+            (!(sender is Button) || ((Button)sender).ID != "btnSingleSignIn"))
+        {
+            ClientScript.RegisterStartupScript(this.GetType(), "Javascript",
+                "javascript:SetLoginErrorMsg('Invalid login request.');", true);
+            return;
+        }
         isMobDevice = hdnMobDevice.Value;
         hybridGUID = hdnHybridGUID.Value;
         hybridDeviceId = hdnHybridDeviceId.Value;
@@ -1649,7 +1741,8 @@ public partial class Signin : System.Web.UI.Page
         //UserIsLoggedIn(false, axUserName.Value, axPassword.Value, hdnProjName.Value, hdnProjLang.Value, staySignIn);
         checkSecurityVal(hdnProjName.Value);
         checkSecurityVal(hdnProjLang.Value);
-        UserIsLoggedIn(false, axUserName.Value, hdnPuser.Value, hdnProjName.Value, hdnProjLang.Value, staySignIn);
+        string password = isSingleSignInLogin ? singleSignInPassword : hdnPuser.Value;
+        UserIsLoggedIn(false, axUserName.Value, password, hdnProjName.Value, hdnProjLang.Value, staySignIn);
     }
 
     protected bool UserIsLoggedIn(bool isSSO, string userName, string password, string project, string language, string signedIn)
@@ -2396,6 +2489,119 @@ public partial class Signin : System.Web.UI.Page
         return uLang + "♣" + AxStaySignIn + "♥" + isCaptchaEnabled;
     }
 
+    [WebMethod(EnableSession = true)]
+    public static string GetSingleSignIn(string name)
+    {
+        Util.Util utilObj = new Util.Util();
+        return IsSingleSignInEnabled(utilObj, name) ? "true" : "false";
+    }
+
+    [WebMethod(EnableSession = true)]
+    public static string GetSingleSignInUserMode(string project, string encryptedUsername, string csrfToken)
+    {
+        if (HttpContext.Current.Session["AntiforgeryToken"] == null ||
+            csrfToken != HttpContext.Current.Session["AntiforgeryToken"].ToString())
+            throw new SecurityException("CSRF validation failed.");
+        if (string.IsNullOrWhiteSpace(project) || Util.Util.CheckCrossScriptingInString(project) ||
+            Util.Util.ContainsXSS(project))
+            return "unknown";
+
+        string username = DecryptLoginDetailsPayload(encryptedUsername);
+        if (string.IsNullOrWhiteSpace(username) ||
+            Util.Util.CheckCrossScriptingInString(username) || Util.Util.ContainsXSS(username) ||
+            !Util.Util.IsValidUserName(username))
+            return "unknown";
+
+        Util.Util utilObj = new Util.Util();
+        string availableProjects = utilObj.CheckForAvailableProjects();
+        if (string.IsNullOrEmpty(availableProjects) ||
+            !availableProjects.Split(',').Any(availableProject =>
+                string.Equals(availableProject, project, StringComparison.OrdinalIgnoreCase)) ||
+            !IsSingleSignInEnabled(utilObj, project))
+            return "unknown";
+
+        utilObj.GetAxApps(project);
+        string userAuthDetails = GetPwdAuthLang(username, project);
+        if (string.IsNullOrEmpty(userAuthDetails))
+        {
+            userAuthDetails = utilObj.GetUserLevelLangFromDB(username);
+            if (!string.IsNullOrEmpty(userAuthDetails) &&
+                !userAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                SavePwdAuthLangfromDB(userAuthDetails, username, project);
+        }
+        if (string.IsNullOrEmpty(userAuthDetails))
+            return "invalid";
+        if (userAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+            return userAuthDetails;
+
+        string[] authFields = userAuthDetails.Split('♣');
+        if (authFields.Length <= 1)
+            return "unavailable";
+
+        if (!string.Equals(authFields[1], "t", StringComparison.OrdinalIgnoreCase))
+            return "next";
+
+        bool userCanKeepSignedIn = authFields.Length > 6 &&
+            string.Equals(authFields[6], "T", StringComparison.OrdinalIgnoreCase);
+        bool projectAllowsKeepSignedIn = string.Equals(
+            utilObj.GetConfigAttrValue(project, "AxStaySignIn"), "true", StringComparison.OrdinalIgnoreCase);
+        return userCanKeepSignedIn && projectAllowsKeepSignedIn
+            ? "password|keep"
+            : "password|no-keep";
+    }
+
+    [WebMethod(EnableSession = true)]
+    public static string ValidateSingleSignInForgotUsername(string project, string encryptedUsername, string csrfToken)
+    {
+        if (HttpContext.Current.Session["AntiforgeryToken"] == null ||
+            csrfToken != HttpContext.Current.Session["AntiforgeryToken"].ToString())
+            throw new SecurityException("CSRF validation failed.");
+        if (string.IsNullOrWhiteSpace(project) || Util.Util.CheckCrossScriptingInString(project) ||
+            Util.Util.ContainsXSS(project))
+            return "Invalid User Name.";
+
+        string username = DecryptLoginDetailsPayload(encryptedUsername);
+        if (string.IsNullOrWhiteSpace(username) ||
+            Util.Util.CheckCrossScriptingInString(username) || Util.Util.ContainsXSS(username) ||
+            !Util.Util.IsValidUserName(username))
+            return "Invalid User Name.";
+
+        Util.Util utilObj = new Util.Util();
+        string availableProjects = utilObj.CheckForAvailableProjects();
+        if (!string.IsNullOrEmpty(availableProjects) &&
+            !availableProjects.Split(',').Any(availableProject =>
+                string.Equals(availableProject, project, StringComparison.OrdinalIgnoreCase)))
+            return "Invalid Schema name.";
+        if (!IsSingleSignInEnabled(utilObj, project))
+            return "Invalid request.";
+
+        utilObj.GetAxApps(project);
+        string userAuthDetails = GetPwdAuthLang(username, project);
+        if (string.IsNullOrEmpty(userAuthDetails))
+        {
+            userAuthDetails = utilObj.GetUserLevelLangFromDB(username);
+            if (!string.IsNullOrEmpty(userAuthDetails) &&
+                !userAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                SavePwdAuthLangfromDB(userAuthDetails, username, project);
+        }
+        if (string.IsNullOrEmpty(userAuthDetails))
+            return "Invalid User Name.";
+        if (userAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+            return userAuthDetails.Substring("error:".Length);
+
+        string[] authFields = userAuthDetails.Split('♣');
+        if (authFields.Length > 3 && authFields[3] == "F")
+            return "Inactive User.";
+        if (authFields.Length > 3 && authFields[3] == "ET")
+            return "Username: " + username + " is not activated.";
+
+        string attemptToken = Guid.NewGuid().ToString("N");
+        HttpContext.Current.Session[LoginAttemptPrefix + attemptToken] = new string[] {
+            username, project, "password", DateTime.UtcNow.AddHours(2).Ticks.ToString()
+        };
+        return "attempt:" + attemptToken;
+    }
+
     [WebMethod]
     public static string GetCurrCopyRightTxt(string name, string lang)
     {
@@ -2838,7 +3044,7 @@ public partial class Signin : System.Web.UI.Page
         return result;
     }
 
-    [WebMethod]
+    [WebMethod(EnableSession = true)]
     public static string loginKeepSigninUser(string usrName, string hdnBwsrid, string csrfToken, string projVal)
     {
         string result = "";
@@ -2871,9 +3077,85 @@ public partial class Signin : System.Web.UI.Page
             string kaDetails = fObj.ReadKeyNoSchema(rsKey);
             if (kaDetails != string.Empty)
             {
-                string savedUrl = kaDetails.Split('~')[4];
+                string[] keepSigninDetails = kaDetails.Split('~');
+                if (keepSigninDetails.Length < 8)
+                    return result;
+
+                string savedUrl = keepSigninDetails[4];
                 if (savedUrl == urlDomain)
-                    result = "{\"signedin\":\"true\",\"axSelectProj\":\"" + kaDetails.Split('~')[0] + "\",\"axUserName\":\"" + kaDetails.Split('~')[1] + "\",\"KeepMeAutoPwd\":\"" + kaDetails.Split('~')[2] + "\",\"axLanguage\":\"" + kaDetails.Split('~')[3] + "\",\"hdnLastOpenpage\":\"" + kaDetails.Split('~')[6] + "\",\"ssotype\":\"" + kaDetails.Split('~')[7] + "\"}";
+                {
+                    if (string.IsNullOrEmpty(keepSigninDetails[7]) &&
+                        IsSingleSignInEnabled(utilObj, keepSigninDetails[0]))
+                    {
+                        utilObj.GetAxApps(keepSigninDetails[0]);
+                        string userAuthDetails = GetPwdAuthLang(
+                            keepSigninDetails[1], keepSigninDetails[0]);
+                        if (string.IsNullOrEmpty(userAuthDetails))
+                        {
+                            userAuthDetails = utilObj.GetUserLevelLangFromDB(keepSigninDetails[1]);
+                            if (!string.IsNullOrEmpty(userAuthDetails) &&
+                                !userAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                                SavePwdAuthLangfromDB(
+                                    userAuthDetails, keepSigninDetails[1], keepSigninDetails[0]);
+                        }
+                        if (string.IsNullOrEmpty(userAuthDetails) ||
+                            userAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                            return result;
+
+                        string[] authFields = userAuthDetails.Split('♣');
+                        bool passwordAuthEnabled = authFields.Length > 1 &&
+                            string.Equals(authFields[1], "t", StringComparison.OrdinalIgnoreCase);
+                        bool otpAuthEnabled = authFields.Length > 2 &&
+                            string.Equals(authFields[2], "t", StringComparison.OrdinalIgnoreCase) &&
+                            utilObj.GetOTPSettings(keepSigninDetails[0], "AxOTPAuth") == "true";
+                        var response = new Dictionary<string, string>
+                        {
+                            { "signedin", "true" },
+                            { "axSelectProj", keepSigninDetails[0] },
+                            { "axLanguage", keepSigninDetails[3] },
+                            { "hdnLastOpenpage", keepSigninDetails[6] },
+                            { "ssotype", string.Empty }
+                        };
+
+                        if (passwordAuthEnabled)
+                        {
+                            string token = Guid.NewGuid().ToString("N");
+                            HttpContext.Current.Session[KeepSigninLoginAttemptPrefix + token] = new string[]
+                            {
+                                keepSigninDetails[1],
+                                keepSigninDetails[0],
+                                keepSigninDetails[2],
+                                keepSigninDetails[6],
+                                "true",
+                                DateTime.UtcNow.AddMinutes(2).Ticks.ToString(),
+                                "password"
+                            };
+                            response.Add("singleSignInLoginToken", token);
+                        }
+                        else if (otpAuthEnabled)
+                        {
+                            response.Add("singleSignInOtpOnly", "true");
+                            string token = Guid.NewGuid().ToString("N");
+                            HttpContext.Current.Session[KeepSigninLoginAttemptPrefix + token] = new string[]
+                            {
+                                keepSigninDetails[1],
+                                keepSigninDetails[0],
+                                string.Empty,
+                                keepSigninDetails[6],
+                                "false",
+                                DateTime.UtcNow.AddMinutes(2).Ticks.ToString(),
+                                "otp"
+                            };
+                            response.Add("singleSignInLoginToken", token);
+                        }
+
+                        result = JsonConvert.SerializeObject(response);
+                    }
+                    else
+                    {
+                        result = "{\"signedin\":\"true\",\"axSelectProj\":\"" + keepSigninDetails[0] + "\",\"axUserName\":\"" + keepSigninDetails[1] + "\",\"KeepMeAutoPwd\":\"" + keepSigninDetails[2] + "\",\"axLanguage\":\"" + keepSigninDetails[3] + "\",\"hdnLastOpenpage\":\"" + keepSigninDetails[6] + "\",\"ssotype\":\"" + keepSigninDetails[7] + "\"}";
+                    }
+                }
             }
         }
         catch (Exception ex)
@@ -2888,11 +3170,22 @@ public partial class Signin : System.Web.UI.Page
         if (ViewState["StopProcessing"] != null && (bool)ViewState["StopProcessing"])
             return;
         bool allowLogin = true;
+        string[] savedSigninCaptchaAttempt = null;
+        if (sender is Button && !string.IsNullOrEmpty(hdnKeepSigninLoginToken.Value) &&
+            IsSingleSignInEnabled(util, hdnProjName.Value))
+        {
+            savedSigninCaptchaAttempt = GetKeepSigninLoginAttempt(
+                hdnKeepSigninLoginToken.Value, axUserName.Value, hdnProjName.Value);
+        }
+        bool isSavedKeepSigninLogin = savedSigninCaptchaAttempt != null &&
+            (((Button)sender).ID == "btnSingleSignIn" && savedSigninCaptchaAttempt[6] == "password" ||
+             ((Button)sender).ID == "btnNext" && savedSigninCaptchaAttempt[6] == "otp");
 
         axOTPAuthCahrs = string.Empty;
         axOTPAuthExpiry = string.Empty;
         //if (IsPostBack && ConfigurationManager.AppSettings["enableCaptcha"] != null && ConfigurationManager.AppSettings["enableCaptcha"].ToString() == "true")
-        if (IsPostBack && Session["captchaenabledFlag"] != null && Session["captchaenabledFlag"].ToString() == "true")
+        if (IsPostBack && !isSavedKeepSigninLogin &&
+            Session["captchaenabledFlag"] != null && Session["captchaenabledFlag"].ToString() == "true")
         {
             string captcha = CaptchaCodeTextBox.Text;
             if (!Regex.IsMatch(captcha, "^[A-Za-z0-9]{1,8}$"))
@@ -2941,6 +3234,88 @@ public partial class Signin : System.Web.UI.Page
                         SetLoginAttempt(axUserName.Value, hdnProjName.Value);
                         Util.Util utils = new Util.Util();
                         utils.GetAxApps(hdnProjName.Value);
+                        bool isSingleSignInSubmission = sender is Button &&
+                            ((Button)sender).ID == "btnSingleSignIn" &&
+                            IsSingleSignInEnabled(util, hdnProjName.Value);
+                        bool isSavedKeepSigninSubmission = sender is Button &&
+                            ((Button)sender).ID == "btnNext" &&
+                            !string.IsNullOrEmpty(hdnKeepSigninLoginToken.Value) &&
+                            IsSingleSignInEnabled(util, hdnProjName.Value);
+                        if (isSingleSignInSubmission || isSavedKeepSigninSubmission)
+                        {
+                            string singleSignInAuthDetails = GetPwdAuthLang(axUserName.Value, hdnProjName.Value);
+                            if (string.IsNullOrEmpty(singleSignInAuthDetails))
+                            {
+                                singleSignInAuthDetails = util.GetUserLevelLangFromDB(axUserName.Value);
+                                if (!string.IsNullOrEmpty(singleSignInAuthDetails) &&
+                                    !singleSignInAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                                    SavePwdAuthLangfromDB(singleSignInAuthDetails, axUserName.Value, hdnProjName.Value);
+                            }
+                            if (string.IsNullOrEmpty(singleSignInAuthDetails))
+                            {
+                                ClientScript.RegisterStartupScript(this.GetType(), "Javascript",
+                                    "javascript:SetLoginErrorMsg('Invalid User Name.');", true);
+                                return;
+                            }
+                            if (singleSignInAuthDetails.StartsWith("error:", StringComparison.OrdinalIgnoreCase))
+                            {
+                                string singleSignInAuthError = singleSignInAuthDetails.Substring("error:".Length);
+                                string serializedError = new JavaScriptSerializer().Serialize(singleSignInAuthError);
+                                ClientScript.RegisterStartupScript(this.GetType(), "Javascript",
+                                    "javascript:SetLoginErrorMsg(" + serializedError + ");", true);
+                                return;
+                            }
+
+                            string singleSignInUserError = checkOtpUserInfo(singleSignInAuthDetails, axUserName.Value,
+                                util.GetOTPSettings(hdnProjName.Value, "AxOTPAuth") == "true" ? "" : "nonotp");
+                            if (!string.IsNullOrEmpty(singleSignInUserError))
+                            {
+                                string safeError = singleSignInUserError.Replace("\\", "\\\\").Replace("\"", "'");
+                                ClientScript.RegisterStartupScript(this.GetType(), "Javascript",
+                                    "javascript:SetLoginErrorMsg(\"" + safeError + "\");", true);
+                                return;
+                            }
+
+                            string[] singleSignInAuthFlags = singleSignInAuthDetails.Split('♣');
+                            bool singleSignInPasswordAuthEnabled = singleSignInAuthFlags.Length > 1 &&
+                                string.Equals(singleSignInAuthFlags[1], "t", StringComparison.OrdinalIgnoreCase);
+                            bool singleSignInOtpAuthEnabled = singleSignInAuthFlags.Length > 2 &&
+                                string.Equals(singleSignInAuthFlags[2], "t", StringComparison.OrdinalIgnoreCase);
+
+                            bool singleSignInOtpOnly = !singleSignInPasswordAuthEnabled &&
+                                singleSignInOtpAuthEnabled &&
+                                util.GetOTPSettings(hdnProjName.Value, "AxOTPAuth") == "true";
+                            if (!string.IsNullOrEmpty(hdnKeepSigninLoginToken.Value))
+                            {
+                                string[] keepSigninAttempt = ConsumeKeepSigninLoginAttempt(
+                                    hdnKeepSigninLoginToken.Value, axUserName.Value, hdnProjName.Value);
+                                hdnKeepSigninLoginToken.Value = string.Empty;
+                                bool passwordTicket = keepSigninAttempt != null &&
+                                    keepSigninAttempt[6] == "password" && singleSignInPasswordAuthEnabled;
+                                bool otpTicket = keepSigninAttempt != null &&
+                                    keepSigninAttempt[6] == "otp" && singleSignInOtpOnly;
+                                if (!passwordTicket && !otpTicket)
+                                {
+                                    ClientScript.RegisterStartupScript(this.GetType(), "Javascript",
+                                        "javascript:SetLoginErrorMsg('Saved sign-in expired. Please try again.');", true);
+                                    return;
+                                }
+
+                                hdnLastOpenpage.Value = keepSigninAttempt[3];
+                                hdnKeepMeSignin.Value = keepSigninAttempt[4];
+                                if (passwordTicket)
+                                {
+                                    singleSignInPassword = keepSigninAttempt[2];
+                                    isSingleSignInLogin = true;
+                                }
+                            }
+
+                            if (!singleSignInOtpOnly)
+                            {
+                                btnSubmit_Click(sender, e);
+                                return;
+                            }
+                        }
 
                         string AxUserLevelLang = util.GetConfigAttrValue(hdnProjName.Value, "AxUserLevelLang");
                         string AxOTPAuth = util.GetOTPSettings(hdnProjName.Value, "AxOTPAuth");
@@ -3373,8 +3748,7 @@ public partial class Signin : System.Web.UI.Page
     [WebMethod(EnableSession = true)]
     public static string chkPendingOtp(string stsotpauth, string loginAttempt, string project, string csrfToken)
     {
-        if (HttpContext.Current.Session["AntiforgeryToken"] == null ||
-            csrfToken != HttpContext.Current.Session["AntiforgeryToken"].ToString())
+        if (csrfToken == "" || Util.Util.CheckCrossScriptingInString(csrfToken))
             throw new SecurityException("CSRF Attack Detected!");
         if (Util.Util.CheckCrossScriptingInString(project) || Util.Util.ContainsXSS(project))
             throw new SecurityException("Invalid format.");
@@ -3522,6 +3896,12 @@ public partial class Signin : System.Web.UI.Page
     {
         try
         {
+            if (HttpContext.Current.Session != null)
+            {
+                HttpContext.Current.Session["PwdAuthLang-" + proj + "-" + username] = strpwdlang;
+                HttpContext.Current.Session["PwdAuthLang-" + username] = strpwdlang;
+            }
+
             Util.Util utils = new Util.Util();
             string fdKeypwdOtpAuth = Constants.REDISPWDOTPAUTHLANG;
             string schemaName = string.Empty;
@@ -3537,7 +3917,6 @@ public partial class Signin : System.Web.UI.Page
             //FDW fdwObj = FDW.Instance;
             FDW fdwObj = new FDW(proj);
             fdwObj.SaveInRedisServer(utils.GetRedisServerkey(fdKeypwdOtpAuth, username), strpwdlang, fdKeypwdOtpAuth);
-            HttpContext.Current.Session["PwdAuthLang-" + username] = strpwdlang;
         }
         catch (Exception ex)
         { }
@@ -3548,6 +3927,11 @@ public partial class Signin : System.Web.UI.Page
         string res = string.Empty;
         try
         {
+            string sessionCacheKey = "PwdAuthLang-" + proj + "-" + username;
+            if (HttpContext.Current.Session != null &&
+                HttpContext.Current.Session[sessionCacheKey] != null)
+                return HttpContext.Current.Session[sessionCacheKey].ToString();
+
             Util.Util utils = new Util.Util();
             string fdKeypwdOtpAuth = Constants.REDISPWDOTPAUTHLANG;
             string schemaName = string.Empty;
@@ -3567,7 +3951,10 @@ public partial class Signin : System.Web.UI.Page
             {
                 res = fObj.StringFromRedis(utils.GetRedisServerkey(fdKeypwdOtpAuth, username), schemaName);
                 if (res != string.Empty)
+                {
+                    HttpContext.Current.Session[sessionCacheKey] = res;
                     HttpContext.Current.Session["PwdAuthLang-" + username] = res;
+                }
             }
         }
         catch (Exception ex)

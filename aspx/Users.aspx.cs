@@ -39,59 +39,64 @@ public partial class aspx_Users : System.Web.UI.Page
     protected void Page_Load(object sender, EventArgs e)
     {
         util.IsValidSession();
+        if (!HasRequiredSessionState())
+        {
+            SessExpires();
+            return;
+        }
+
         HtmlLink Link = FindControl("generic") as HtmlLink;
         Link.Href = util.toggleTheme();
         lblNoRecordMsg.Visible = false;
 
-        if (Session["project"] == "" || Session["project"] == null)
+        pwdlength.Value = Convert.ToString(Session["minPwdChars"]);
+        clientCulture = Convert.ToString(Session["ClientLocale"]);
+        if (!IsPostBack)
         {
-            SessExpires();
+            GetGlobalVariables();
+            BindUsers("", "");
+            rdbtnListActUsers.SelectedIndex = 0;
+            Session["CurrentRes"] = "";
+            ViewState["ResAction"] = "";
+            ViewState["act"] = "";
+            if (Convert.ToString(Session["IsPwdAlphaNumeric"]).ToLower() == "t")
+                isPwdAlphaNumeric = true;
+
+            Page.ClientScript.RegisterStartupScript(GetType(), "myrest", "<script language=JavaScript>isPwdAlphaNumeric = " + isPwdAlphaNumeric.ToString().ToLower() + "</script>");
         }
         else
         {
-            if (Request.UrlReferrer != null)
+            SetGlobalVariables();
+            if (hdnIsSearched.Value != "Go")
             {
-                if (!(Request.UrlReferrer.AbsolutePath.ToLower().Contains("main.aspx") || Request.UrlReferrer.AbsolutePath.ToLower().Contains("users.aspx")))
-                    Response.Redirect("../cusError/axcustomerror.aspx");
+                Page.ClientScript.RegisterStartupScript(GetType(), "myrest", "<script language=JavaScript>HideDimmer();</script>");
             }
-            pwdlength.Value = Session["minPwdChars"].ToString();
-
-            clientCulture = Convert.ToString(Session["ClientLocale"]);
-            if (!IsPostBack)
+            dvErr2.Style.Add("display", "none");
+            userErr.Value = "";
+            userSuccess.Value = "";
+            Session["selectedUser"] = null;
+            if (!(String.IsNullOrEmpty(txtUsAdsw.Text.Trim())))
             {
-                GetGlobalVariables();
-                BindUsers("", "");
-                rdbtnListActUsers.SelectedIndex = 0;
-                Session["CurrentRes"] = "";
-                ViewState["ResAction"] = "";
-                ViewState["act"] = "";
-                if (Session["IsPwdAlphaNumeric"].ToString().ToLower() == "t")
-                    isPwdAlphaNumeric = true;
-
-                Page.ClientScript.RegisterStartupScript(GetType(), "myrest", "<script language=JavaScript>isPwdAlphaNumeric = " + isPwdAlphaNumeric.ToString().ToLower() + "</script>");
+                txtUsAdsw.Attributes["value"] = txtUsAdsw.Text;
             }
-            else
+            if (!(String.IsNullOrEmpty(txtUsAdConsw.Text.Trim())))
             {
-                SetGlobalVariables();
-                if (hdnIsSearched.Value != "Go")
-                {
-                    Page.ClientScript.RegisterStartupScript(GetType(), "myrest", "<script language=JavaScript>HideDimmer();</script>");
-                }
-                dvErr2.Style.Add("display", "none");
-                userErr.Value = "";
-                userSuccess.Value = "";
-                Session["selectedUser"] = null;
-                if (!(String.IsNullOrEmpty(txtUsAdsw.Text.Trim())))
-                {
-                    txtUsAdsw.Attributes["value"] = txtUsAdsw.Text;
-                }
-                if (!(String.IsNullOrEmpty(txtUsAdConsw.Text.Trim())))
-                {
-                    txtUsAdConsw.Attributes["value"] = txtUsAdConsw.Text;
-                }
+                txtUsAdConsw.Attributes["value"] = txtUsAdConsw.Text;
             }
         }
         AddEvents();
+    }
+
+    private bool HasRequiredSessionState()
+    {
+        string[] requiredSessionValues = { "project", "user", "nsessionid", "minPwdChars", "IsPwdAlphaNumeric", "language", "AppSessionKey", "username", "axApps", "axGlobalVars", "axUserVars" };
+        foreach (string key in requiredSessionValues)
+        {
+            if (Session[key] == null)
+                return false;
+        }
+
+        return !string.IsNullOrEmpty(Convert.ToString(Session["project"]));
     }
     private void GetGlobalVariables()
     {

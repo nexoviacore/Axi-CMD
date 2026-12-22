@@ -22,6 +22,7 @@ public partial class aspx_Forgotpassword : System.Web.UI.Page
     public string appTitle;
     public string errMsg;
     public string successMsg;
+    public string encPublicKey = string.Empty;
     public string proj = string.Empty;
     public string EnableOldTheme;
     string loginTrace = "false";
@@ -57,6 +58,7 @@ public partial class aspx_Forgotpassword : System.Web.UI.Page
     {
         main_body.Attributes.Add("class", direction + " signout_cls");
         util = new Util.Util();
+        encPublicKey = utilObj.RSAPublicKey();
         if (Request.UrlReferrer != null)
         {
             if (Request.UrlReferrer.AbsolutePath.ToLower().Contains("signin.aspx") || Request.UrlReferrer.AbsolutePath.ToLower().Contains("forgotpassword.aspx"))

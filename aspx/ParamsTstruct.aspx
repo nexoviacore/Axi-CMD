@@ -235,6 +235,7 @@
                             <asp:PlaceHolder runat="server">
                                 <%:Scripts.Render("~/UI/axpertUI/bundleJs") %>
                             </asp:PlaceHolder>
+                            <script>window.CKEDITOR_BASEPATH = <%= System.Web.HttpUtility.JavaScriptStringEncode(ResolveUrl("~/Js/ckeditor/"), true) %>;</script>
                             <asp:PlaceHolder runat="server">
                                 <%:Scripts.Render("~/Js/formBasic") %>
                             </asp:PlaceHolder>

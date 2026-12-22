@@ -14,6 +14,7 @@ using System.Net;
 using System.Text;
 using System.Text.RegularExpressions;
 using System.Web;
+using System.Web.Script.Serialization;
 using System.Web.Services;
 using System.Web.UI;
 using System.Web.UI.WebControls;
@@ -27,27 +28,42 @@ public partial class htmltopdf : System.Web.UI.Page
 
     }
 
-    [WebMethod]
-    public static string Getpdftohtml(string key, string fname)
+    [WebMethod(EnableSession = true)]
+    public static string Getpdftohtml(string encryptedRequest)
     {
         Util.Util util = new Util.Util();
         string dtnow = DateTime.Now.ToString();
         HttpContext.Current.Session["LastUpdatedSess"] = dtnow;
         if (HttpContext.Current.Session["project"] == null)
         {
-            string url = "session~" + util.SESSEXPIRYPATH;
-            return url;
+            return "session~" + util.SESSEXPIRYPATH;
         }
-        else
+
+        string responseKey = "";
+        string json = util.DecryptRSAValue("", encryptedRequest, out responseKey);
+        if (string.IsNullOrWhiteSpace(json))
         {
+            return "error";
+        }
+
+        try
+        {
+            Dictionary<string, string> request = new JavaScriptSerializer()
+                .Deserialize<Dictionary<string, string>>(json);
+            string key = request != null && request.ContainsKey("key") ? request["key"] : null;
+            string fname = request != null && request.ContainsKey("fname") ? request["fname"] : null;
             string pdfFileurl = string.Empty;
             if (key != null && fname != null)
             {
                 TStructData tsData = (TStructData)HttpContext.Current.Session[key];
-                string fileName = fname;
-                pdfFileurl = GetHTML(tsData, fileName);
+                pdfFileurl = GetHTML(tsData, fname);
             }
-            return pdfFileurl;
+            return util.EncryptTstResponse(pdfFileurl, responseKey);
+        }
+        catch (Exception ex)
+        {
+            System.Diagnostics.Trace.TraceError("Getpdftohtml failed: {0}", ex);
+            return util.EncryptTstResponse("error", responseKey);
         }
     }
 
@@ -339,31 +355,50 @@ public partial class htmltopdf : System.Web.UI.Page
     //    return "true";
     //}
 
-    [WebMethod]
-    public static string DeletePrintPDF(string pdfPath)
+    [WebMethod(EnableSession = true)]
+    public static string DeletePrintPDF(string encryptedRequest)
     {
         Util.Util util = new Util.Util();
-        HttpContext.Current.Session["LastUpdatedSess"] = DateTime.Now.ToString();
-        if (HttpContext.Current.Session["project"] == null)
+        if (HttpContext.Current.Session == null || HttpContext.Current.Session["project"] == null)
             return "session~" + util.SESSEXPIRYPATH;
+
+        HttpContext.Current.Session["LastUpdatedSess"] = DateTime.Now.ToString();
+        string responseKey = "";
+        Func<string, string> encodeResponse = value =>
+            string.IsNullOrEmpty(responseKey) ? value : util.EncryptTstResponse(value, responseKey);
         try
         {
+            string json = util.DecryptRSAValue("", encryptedRequest, out responseKey);
+            if (string.IsNullOrWhiteSpace(json))
+                return encodeResponse("INVALID_FILE");
+
+            Dictionary<string, string> request = new JavaScriptSerializer()
+                .Deserialize<Dictionary<string, string>>(json);
+            string pdfPath = request != null && request.ContainsKey("pdfPath") ? request["pdfPath"] : null;
             if (string.IsNullOrWhiteSpace(pdfPath))
-                return "INVALID_FILE";
+                return encodeResponse("INVALID_FILE");
             string fileName = Path.GetFileName(pdfPath);
             if (!Regex.IsMatch(fileName, @"^[a-zA-Z0-9_\-\.]+$"))
-                return "INVALID_FILE";
+                return encodeResponse("INVALID_FILE");
             string allowedDir = HttpContext.Current.Server.MapPath("~/downloads/");
             string fullPath = Path.GetFullPath(Path.Combine(allowedDir, fileName));
             if (!fullPath.StartsWith(allowedDir, StringComparison.OrdinalIgnoreCase))
-                return "ACCESS_DENIED";
+                return encodeResponse("ACCESS_DENIED");
             if (File.Exists(fullPath))
                 File.Delete(fullPath);
-            return "true";
+            return encodeResponse("true");
         }
-        catch
+        catch (Exception ex)
         {
-            return "ERROR";
+            System.Diagnostics.Trace.TraceError("DeletePrintPDF failed: {0}", ex);
+            try
+            {
+                return encodeResponse("ERROR");
+            }
+            catch
+            {
+                return "ERROR";
+            }
         }
     }
 

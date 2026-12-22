@@ -1066,17 +1066,8 @@ public partial class aspx_WordView : System.Web.UI.Page
 
     public DataTable GetFullData()
     {
-        DataTable dtData = new DataTable();
-        string paramvalues = string.Empty;
-        string pXml = string.Empty;
-        try
-        {
-            DataSet ds = CallWebService();
-
-            dtData = ds.Tables["row"].Copy();
-        }
-        catch (Exception Ex) { }
-        return dtData;
+        DataSet ds = GetCachedData();
+        return ds.Tables["row"].Copy();
     }
     public string GetParameterXML(string paramvalues)
     {
@@ -1213,6 +1204,114 @@ public partial class aspx_WordView : System.Web.UI.Page
         DataSet ds1 = ConvertToDataSet(jsonObject);
         return ds1;
 
+    }
+
+    private DataSet GetCachedData()
+    {
+        JObject jsonObject = GetCachedIviewData(objIview);
+        if (jsonObject == null)
+        {
+            //Old Code
+            //return CallWebService();
+        }
+        string iName = string.Empty;
+
+        if (Session["ivname"] != null)
+            iName = Session["ivname"].ToString();
+        else if (Request.QueryString["ivname"] != null)
+            iName = Request.QueryString["ivname"].ToString();
+
+        string ivParams = string.Empty;
+        if (Session["AxIvExportParams-" + iName] != null)
+            ivParams = Session["AxIvExportParams-" + iName].ToString();
+
+        if (ivParams != string.Empty)
+        {
+            string[] pairs = ivParams.Split('~');
+            foreach (var pair in pairs)
+            {
+                string[] keyValue = pair.Split('♠');
+                string kyval = keyValue[1];
+                kyval = kyval.Replace("&grave;", "~");
+                kyval = kyval.Replace("&amp;", "&");
+                if (keyValue[0] != "" && keyValue[0].ToLower().ToString() == "axhiddencolumn")
+                {
+                    foreach (string _thiscolName in kyval.Split(','))
+                        axhiddencols.Add(_thiscolName);
+                }
+            }
+        }
+
+        SetHeaderFooters(jsonObject.ToString());
+        DataSet ds1 = ConvertToDataSet(jsonObject);
+        return ds1;
+
+    }
+
+    private static JObject GetCachedIviewData(IviewData iview)
+    {
+        if (iview == null)
+            throw new InvalidOperationException("IView export session data is missing.");
+        if (string.IsNullOrWhiteSpace(iview.ivDataRes) ||
+            string.IsNullOrWhiteSpace(iview.reportHF) ||
+            string.IsNullOrWhiteSpace(iview.headerJSON))
+            return null;
+
+        string[] pages = iview.ivDataRes.Split(new[] { "♦♠♦" }, StringSplitOptions.RemoveEmptyEntries);
+        JArray rows = new JArray();
+        JToken grandTotal = null;
+        foreach (string page in pages)
+        {
+            string pageJson = page.Trim();
+            int terminatorIndex = pageJson.IndexOf("#$♥#", StringComparison.Ordinal);
+            if (terminatorIndex >= 0)
+                pageJson = pageJson.Substring(0, terminatorIndex);
+
+            JObject pageObject = JObject.Parse(pageJson);
+            JObject pageData = pageObject["data"] as JObject;
+            if (pageData == null)
+                throw new InvalidOperationException("IView export data does not contain a data object.");
+            JToken pageRows = pageData["row"];
+            if (pageRows != null && pageRows.Type != JTokenType.Array)
+                throw new InvalidOperationException("IView export rows are not an array.");
+            JToken actualRows = pageObject.SelectToken("actualrows.actualrows");
+            if (actualRows != null && actualRows.ToString() == "0")
+                continue;
+            if (pageRows != null)
+            {
+                foreach (JToken row in pageRows)
+                {
+                    JObject rowObject = row as JObject;
+                    if (rowObject != null && string.Equals((string)rowObject["axrowtype"], "gtot", StringComparison.OrdinalIgnoreCase))
+                        grandTotal = row.DeepClone();
+                    else
+                    {
+                        JToken clonedRow = row.DeepClone();
+                        JObject clonedObject = clonedRow as JObject;
+                        if (clonedObject != null && clonedObject.Property("rowno") != null)
+                            clonedObject["rowno"] = (rows.Count + 1).ToString(CultureInfo.InvariantCulture);
+                        rows.Add(clonedRow);
+                    }
+                }
+            }
+        }
+        if (pages.Length == 0)
+            return null;
+        if (grandTotal != null)
+        {
+            JObject totalRow = grandTotal as JObject;
+            if (totalRow != null && totalRow.Property("rowno") != null)
+                totalRow["rowno"] = (rows.Count + 1).ToString(CultureInfo.InvariantCulture);
+            rows.Add(grandTotal);
+        }
+
+        JObject data = new JObject();
+        data["reporthf"] = JObject.Parse(iview.reportHF);
+        data["headrow"] = JObject.Parse(iview.headerJSON);
+        data["row"] = rows;
+        JObject result = new JObject();
+        result["data"] = data;
+        return result;
     }
 
     public DataSet ConvertToDataSet(dynamic jsonObject)
@@ -1526,103 +1625,140 @@ public partial class aspx_WordView : System.Web.UI.Page
             string pXml = string.Empty;
             try
             {
-                string iName = string.Empty;
-                string sortCol = string.Empty;
-                string sortOrd = string.Empty;
-                string filterCol = string.Empty;
-                string filterColVal = string.Empty;
-                string filterValue1 = string.Empty;
-                string filterOpr = string.Empty;
-                string filename = string.Empty;
-                string nXml = string.Empty;
-                string errorLog = string.Empty;
-                LogFile.Log logobj = new LogFile.Log();
-
-                if (HttpContext.Current.Session["ivname"] != null)
-                    iName = HttpContext.Current.Session["ivname"].ToString();
-                else if (ivname != null)
-                    iName = ivname.ToString();
-                if (HttpContext.Current.Session["sOrder"] != null)
-                    sortOrd = HttpContext.Current.Session["sOrder"].ToString();
-                if (HttpContext.Current.Session["sColumn"] != null)
-                    sortCol = HttpContext.Current.Session["sColumn"].ToString();
-                if (HttpContext.Current.Session["fcolopr"] != null)
-                    filterOpr = HttpContext.Current.Session["fcolopr"].ToString();
-                if (HttpContext.Current.Session["fCol"] != null)
-                    filterCol = HttpContext.Current.Session["fCol"].ToString();
-                if (HttpContext.Current.Session["fColVal"] != null)
-                    filterColVal = HttpContext.Current.Session["fColVal"].ToString();
-                if (HttpContext.Current.Session["fColVal2"] != null)
-                    filterColVal = HttpContext.Current.Session["fColVal2"].ToString();
-                string typeIvOrLv = "";
-                if (_typeIvOrLv != null)
-                    typeIvOrLv = _typeIvOrLv.ToString();
-
-                string ivParams = string.Empty;
-                if (HttpContext.Current.Session["AxIvExportParams-" + iName] != null)
-                    ivParams = HttpContext.Current.Session["AxIvExportParams-" + iName].ToString();
-
-                filename = "GetLView-" + iName;
-                sid = HttpContext.Current.Session["nsessionid"].ToString();
-
-                string curRecord = "";
-                if (_curRecord != null)
+                JObject jsonObject = GetCachedIviewData(objIview);
+                if (jsonObject == null)
                 {
-                    curRecord = _curRecord.ToString();
+                    //Old Code
+                    //string iName = string.Empty;
+                    //string sortCol = string.Empty;
+                    //string sortOrd = string.Empty;
+                    //string filterCol = string.Empty;
+                    //string filterColVal = string.Empty;
+                    //string filterValue1 = string.Empty;
+                    //string filterOpr = string.Empty;
+                    //string filename = string.Empty;
+                    //string nXml = string.Empty;
+                    //string errorLog = string.Empty;
+                    //LogFile.Log logobj = new LogFile.Log();
+
+                    //if (HttpContext.Current.Session["ivname"] != null)
+                    //    iName = HttpContext.Current.Session["ivname"].ToString();
+                    //else if (ivname != null)
+                    //    iName = ivname.ToString();
+                    //if (HttpContext.Current.Session["sOrder"] != null)
+                    //    sortOrd = HttpContext.Current.Session["sOrder"].ToString();
+                    //if (HttpContext.Current.Session["sColumn"] != null)
+                    //    sortCol = HttpContext.Current.Session["sColumn"].ToString();
+                    //if (HttpContext.Current.Session["fcolopr"] != null)
+                    //    filterOpr = HttpContext.Current.Session["fcolopr"].ToString();
+                    //if (HttpContext.Current.Session["fCol"] != null)
+                    //    filterCol = HttpContext.Current.Session["fCol"].ToString();
+                    //if (HttpContext.Current.Session["fColVal"] != null)
+                    //    filterColVal = HttpContext.Current.Session["fColVal"].ToString();
+                    //if (HttpContext.Current.Session["fColVal2"] != null)
+                    //    filterColVal = HttpContext.Current.Session["fColVal2"].ToString();
+                    //string typeIvOrLv = "";
+                    //if (_typeIvOrLv != null)
+                    //    typeIvOrLv = _typeIvOrLv.ToString();
+
+                    //string ivParams = string.Empty;
+                    //if (HttpContext.Current.Session["AxIvExportParams-" + iName] != null)
+                    //    ivParams = HttpContext.Current.Session["AxIvExportParams-" + iName].ToString();
+
+                    //filename = "GetLView-" + iName;
+                    //sid = HttpContext.Current.Session["nsessionid"].ToString();
+
+                    //string curRecord = "";
+                    //if (_curRecord != null)
+                    //{
+                    //    curRecord = _curRecord.ToString();
+                    //}
+
+                    //if (ivParams != string.Empty)
+                    //{
+                    //    StringBuilder sbPVal = new StringBuilder();
+                    //    string[] pairs = ivParams.Split('~');
+                    //    foreach (var pair in pairs)
+                    //    {
+                    //        string[] keyValue = pair.Split('♠');
+                    //        string kyval = keyValue[1];
+                    //        kyval = kyval.Replace("&grave;", "~");
+                    //        kyval = kyval.Replace("&amp;", "&");
+                    //        XElement element = new XElement(keyValue[0], kyval);
+                    //        sbPVal.Append(element.ToString());
+                    //        if (keyValue[0] != "" && keyValue[0].ToLower().ToString() == "axhiddencolumn")
+                    //        {
+                    //            foreach (string _thiscolName in kyval.Split(','))
+                    //                axhiddencols.Add(_thiscolName);
+                    //        }
+                    //    }
+                    //    ivParams = sbPVal.ToString();
+                    //}
+                    //errorLog = logobj.CreateLog("Getting Iview Data.", sid, filename, "new");
+                    //string _thisList = string.Empty;
+                    //if (typeIvOrLv == "true")
+                    //    _thisList = " purpose=\"list\" ";
+                    //if (curRecord == "")
+                    //    nXml = "<root " + _thisList + " headercached='false' name ='" + iName + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='0' firsttime='yes' sorder='" + sortOrd + "' scol='" + sortCol + "' fcolopr='" + filterOpr + "' fcolnm='" + filterCol + "' fcolval1='" + filterColVal + "' fcolval2='" + filterValue1 + "'><params> ";
+                    //else
+                    //    nXml = "<root " + _thisList + " headercached='false' name ='" + iName + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='1' pagesize='" + curRecord + "' firsttime='yes' sqlpagination='true' getrowcount='false' gettotalrows='false' smartview='true'><params> ";
+                    //nXml = nXml + ivParams;// objIview.iviewParams.IviewParamString;
+                    //nXml = nXml + "</params>";
+                    //nXml = nXml + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</root>";
+
+                    //string ires = string.Empty;
+                    //ASBExt.WebServiceExt objWebServiceExt = new ASBExt.WebServiceExt();
+                    //try
+                    //{
+                    //    objIview.requestJSON = true;
+                    //    ires = objWebServiceExt.CallGetIViewWS(iName, nXml, "", objIview);
+                    //    if (ires != null)
+                    //    {
+                    //        ires = ires.Split('♠')[1];
+
+                    //        if (ires.StartsWith("<"))
+                    //            ires = util.ReplaceFirstOccurrence(ires, "#$#", "#$♥#");
+                    //        string[] resultSplitter = ires.Split(new[] { "#$♥#" }, StringSplitOptions.None);
+                    //        ires = resultSplitter[0];
+                    //    }
+                    //}
+                    //catch (Exception Ex)
+                    //{
+                    //    logobj.CreateLog("Error getting IView data: " + Ex.Message, sid, filename, "");
+                    //    throw;
+                    //}
+                    //jsonObject = JObject.Parse(ires);
                 }
-
-                if (ivParams != string.Empty)
+                else
                 {
-                    StringBuilder sbPVal = new StringBuilder();
-                    string[] pairs = ivParams.Split('~');
-                    foreach (var pair in pairs)
+                    string iName = string.Empty;
+
+                    if (HttpContext.Current.Session["ivname"] != null)
+                        iName = HttpContext.Current.Session["ivname"].ToString();
+                    else if (ivname != null)
+                        iName = ivname.ToString();
+
+                    string ivParams = string.Empty;
+                    if (HttpContext.Current.Session["AxIvExportParams-" + iName] != null)
+                        ivParams = HttpContext.Current.Session["AxIvExportParams-" + iName].ToString();
+
+                    if (ivParams != string.Empty)
                     {
-                        string[] keyValue = pair.Split('♠');
-                        string kyval = keyValue[1];
-                        kyval = kyval.Replace("&grave;", "~");
-                        kyval = kyval.Replace("&amp;", "&");
-                        XElement element = new XElement(keyValue[0], kyval);
-                        sbPVal.Append(element.ToString());
-                        if (keyValue[0] != "" && keyValue[0].ToLower().ToString() == "axhiddencolumn")
+                        string[] pairs = ivParams.Split('~');
+                        foreach (var pair in pairs)
                         {
-                            foreach (string _thiscolName in kyval.Split(','))
-                                axhiddencols.Add(_thiscolName);
+                            string[] keyValue = pair.Split('♠');
+                            string kyval = keyValue[1];
+                            kyval = kyval.Replace("&grave;", "~");
+                            kyval = kyval.Replace("&amp;", "&");
+                            if (keyValue[0] != "" && keyValue[0].ToLower().ToString() == "axhiddencolumn")
+                            {
+                                foreach (string _thiscolName in kyval.Split(','))
+                                    axhiddencols.Add(_thiscolName);
+                            }
                         }
                     }
-                    ivParams = sbPVal.ToString();
                 }
-                errorLog = logobj.CreateLog("Getting Iview Data.", sid, filename, "new");
-                string _thisList = string.Empty;
-                if (typeIvOrLv == "true")
-                    _thisList = " purpose=\"list\" ";
-                if (curRecord == "")
-                    nXml = "<root " + _thisList + " headercached='false' name ='" + iName + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='0' firsttime='yes' sorder='" + sortOrd + "' scol='" + sortCol + "' fcolopr='" + filterOpr + "' fcolnm='" + filterCol + "' fcolval1='" + filterColVal + "' fcolval2='" + filterValue1 + "'><params> ";
-                else
-                    nXml = "<root " + _thisList + " headercached='false' name ='" + iName + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='1' pagesize='" + curRecord + "' firsttime='yes' sqlpagination='true' getrowcount='false' gettotalrows='false' smartview='true'><params> ";
-                nXml = nXml + ivParams;// objIview.iviewParams.IviewParamString;
-                nXml = nXml + "</params>";
-                nXml = nXml + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</root>";
-
-                string ires = string.Empty;
-                ASBExt.WebServiceExt objWebServiceExt = new ASBExt.WebServiceExt();
-                try
-                {
-                    objIview.requestJSON = true;
-                    ires = objWebServiceExt.CallGetIViewWS(iName, nXml, "", objIview);
-                    if (ires != null)
-                    {
-                        ires = ires.Split('♠')[1];
-
-                        if (ires.StartsWith("<"))
-                            ires = util.ReplaceFirstOccurrence(ires, "#$#", "#$♥#");
-                        string[] resultSplitter = ires.Split(new[] { "#$♥#" }, StringSplitOptions.None);
-                        ires = resultSplitter[0];
-                    }
-                }
-                catch (Exception Ex)
-                {
-                }
-                JObject jsonObject = JObject.Parse(ires);
                 JObject reporthf = (JObject)jsonObject["data"]["reporthf"];
 
                 try
@@ -1678,7 +1814,7 @@ public partial class aspx_WordView : System.Web.UI.Page
                     }
                 }
 
-                dynamic _jsonObject = JsonConvert.DeserializeObject(ires);
+                dynamic _jsonObject = jsonObject;
 
                 DataSet dataSet = new DataSet();
                 JObject jsonObjectNew = _jsonObject.data.headrow;
@@ -1738,7 +1874,11 @@ public partial class aspx_WordView : System.Web.UI.Page
 
                 dt = dataSet.Tables["row"].Copy();
             }
-            catch (Exception Ex) { }
+            catch (Exception Ex)
+            {
+                new LogFile.Log().CreateLog("Word export failed: " + Ex.Message, sid, "IviewExport-" + ivname, "");
+                throw;
+            }
         }
 
         int dtcount = dt.Columns.Count;
