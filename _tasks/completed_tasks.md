@@ -449,6 +449,45 @@ Environment: pgbase114
 Reported by QA.
 
 
+22/12/2026
+1. Requirement: List Only Non-Installed Products / Versions
+The Install command should list only those products, components, or versions that are not already installed.
+Example – ProductVersion: ERP
+Available versions:
+Version 1
+Version 2
+Latest
+Expected behaviour:
+If Version 1 is already installed, only Version 2 and Latest should be listed.
+If Latest is already installed, the ERP product should not be listed at all.
+The same logic should apply to ChangeRequests and Plugins.
+
+2. ADS for Tracking Installed Products
+Refer to the following table:
+SELECT *
+FROM devpgbase114.axi_installed_products aip
+ORDER BY installed_on DESC;
+Use the following fields:
+product_name
+product_version
+product_type
+Create an ADS named axi_installed_products.
+
+
+Bug Fixes: 
+3. TKT-0881: Back buttons not navigating to expected pages (e.g., configure > actor listing > hyperlink > back). Completed.
+
+4. #352: View/Edit still lists records by a field whose Allow Duplicate was changed to True
+
+**Status:** Real bug, **fixed**. Merged to `dev` in PR #358 (`81f40ee`). Deployed to devpgbase114 only, **not to pgbase114**, so QA still sees it there.
+
+**Answer:** A keyfield saved through Configure Keyfield was always trusted, even after its field stopped qualifying. View/Edit now uses a saved keyfield only while the field still has Allow Duplicate = False, is a visible text field, or is autogenerate. This is the same rule Configure Keyfield uses.
+
+5. TKT-006001 - AXI CMD Line: Iview with Date parameters are not opening in Pop up mode
+ 
+
+
+
 
 
 

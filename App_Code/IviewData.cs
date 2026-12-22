@@ -350,7 +350,7 @@ public class IviewData
     Dictionary<string, string> hypLnkNavigation;
     private int webServiceTimeout = 300000;
     private bool retainIviewParams = false;
-    private bool iviewSessionCaching = true;
+    //private bool iviewSessionCaching = true;
     LogFile.Log logobj = new LogFile.Log();
     public string ivDataRes = string.Empty;
     #endregion
@@ -554,11 +554,11 @@ public class IviewData
         set { retainIviewParams = value; }
     }
 
-    public bool IviewSessionCaching
-    {
-        get { return iviewSessionCaching; }
-        set { iviewSessionCaching = value; }
-    }
+    //public bool IviewSessionCaching
+    //{
+    //    get { return iviewSessionCaching; }
+    //    set { iviewSessionCaching = value; }
+    //}
 
     //if iview web service will return row count or not
     public bool getIviewRowCount = false;
@@ -597,7 +597,7 @@ public class IviewData
 
     public string smartviewSettings = "";
 
-    public string dataCache = "Session";
+    //public string dataCache = "Session";
 
     #endregion
 
@@ -642,16 +642,16 @@ public class IviewData
         DataSet dst = new DataSet();
         string fileName = "openiview-" + IvName;
 
-        bool dataCachingEnabled = true;
+        //bool dataCachingEnabled = true;
 
-        if (IviewSessionCaching)
-        {
-            dataCachingEnabled = dataCache == "Session";
-        }
-        else
-        {
-            dataCachingEnabled = IviewSessionCaching;
-        }
+        //if (IviewSessionCaching)
+        //{
+        //    dataCachingEnabled = dataCache == "Session";
+        //}
+        //else
+        //{
+        //    dataCachingEnabled = IviewSessionCaching;
+        //}
 
         string blankLvXML = "<listviewCols>" +
                                 "<selectedCols>" + "" + "</selectedCols>" +
@@ -746,7 +746,10 @@ public class IviewData
         if (resStringArray.Length > 1)
         {
             resString = resStringArray[1];
-            ivDataRes = resString;
+            if (pageNo == 0 || pageNo == 1)
+                ivDataRes = resString;
+            else
+                ivDataRes = ivDataRes + "♦♠♦" + resString;
         }
 
         string errMsg = objUtil.ParseXmlErrorNode(resString);
@@ -774,10 +777,10 @@ public class IviewData
             }
             catch (Exception ex)
             { }
-            if (resString != string.Empty && errMsg == string.Empty && dataCachingEnabled)
-            {
-                setCacheData(IvName, purposeString == "" ? paramX : lvXml, pageNo, resString);
-            }
+            //if (resString != string.Empty && errMsg == string.Empty && dataCachingEnabled)
+            //{
+            //    setCacheData(IvName, purposeString == "" ? paramX : lvXml, pageNo, resString);
+            //}
 
             ParamAndLvXml = purposeString == "" ? paramX : lvXmlToProcess;
             return result + "♠" + openRecsPerPage;
@@ -1017,18 +1020,18 @@ public class IviewData
         {
         }
 
-        try
-        {
-            string isc = dsConfig.AsEnumerable().Where(x => x.Field<string>("PROPS").ToLower() == "iview session caching").Select(x => x.Field<string>("PROPSVAL")).FirstOrDefault();
+        //try
+        //{
+        //    string isc = dsConfig.AsEnumerable().Where(x => x.Field<string>("PROPS").ToLower() == "iview session caching").Select(x => x.Field<string>("PROPSVAL")).FirstOrDefault();
 
-            if (isc != null)
-            {
-                IviewSessionCaching = Convert.ToBoolean(isc);
-            }
-        }
-        catch (Exception ex)
-        {
-        }
+        //    if (isc != null)
+        //    {
+        //        IviewSessionCaching = Convert.ToBoolean(isc);
+        //    }
+        //}
+        //catch (Exception ex)
+        //{
+        //}
     }
 }
 

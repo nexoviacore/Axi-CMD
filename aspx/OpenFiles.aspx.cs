@@ -1,348 +1,290 @@
 ﻿using System;
-using System.Collections.Generic;
-using System.Linq;
+using System.Data;
+using System.IO;
+using System.IO.Packaging;
 using System.Web;
 using System.Web.UI;
 using System.Web.UI.WebControls;
-using System.Data;
-using System.Xml;
-using System.Text;
-using System.IO;
-using System.Text.RegularExpressions;
-using System.IO.Packaging;
-using System.Configuration;
-using System.Security.AccessControl;
 using Ionic.Zip;
 
 public partial class aspx_OpenFiles : System.Web.UI.Page
 {
-    Util.Util objUtil = new Util.Util();
-    string EnableOldTheme = string.Empty;
-    string strfilename = string.Empty;
-    string sid = string.Empty;
-    string strFiles = string.Empty;
-    string ScriptsPath = HttpContext.Current.Application["ScriptsPath"].ToString();
-    string compressCheck = string.Empty;
-    string dir = "";
+    private readonly Util.Util objUtil = new Util.Util();
+    private readonly string scriptsPath = HttpContext.Current.Application["ScriptsPath"].ToString();
+
+    protected override void OnInit(EventArgs e)
+    {
+        if (Session == null ||
+            string.IsNullOrWhiteSpace(Convert.ToString(Session["nsessionid"])) ||
+            string.IsNullOrWhiteSpace(Convert.ToString(Session["project"])) ||
+            string.IsNullOrWhiteSpace(Convert.ToString(Session["username"])))
+            throw new HttpException(401, "Session expired.");
+
+        if (!IsFileName(Session["nsessionid"].ToString()))
+            throw new HttpException(403, "Invalid session.");
+
+        ViewStateUserKey = Session.SessionID;
+        base.OnInit(e);
+    }
 
     protected void Page_Load(object sender, EventArgs e)
     {
         objUtil.IsValidSession();
 
-        if (Session["project"] == null)
+        if (IsPostBack)
+            return;
+
+        string alPath = Request.QueryString["alPath"];
+        if (alPath != null)
         {
-            SessionExpired();
+            DownloadAxLang(alPath);
+            return;
         }
 
-        if (HttpContext.Current.Session["AxEnableOldTheme"] != null)
-            EnableOldTheme = HttpContext.Current.Session["AxEnableOldTheme"].ToString();
+        string dir = Request.QueryString["dirName"] ?? "";
+        dir = objUtil.ReplaceUrlSpecialChars(dir.Replace(";bkslh", "\\"));
+        if (dir == "undefined")
+            dir = "";
+        ViewState["dir"] = dir;
+        GetFolderPath();
 
-        if (!IsPostBack)
+        string docId = Request.QueryString["docid"] ?? "";
+        if (docId.Length > 0 && !IsFileName(docId))
+            throw new HttpException(400, "Invalid document identifier.");
+        ViewState["Docid"] = docId;
+
+        string savePath = objUtil.ReplaceUrlSpecialChars(Request.QueryString["path"] ?? "");
+        ViewState["savePath"] = savePath;
+        if (savePath.Length > 0)
+            ResolvePath(savePath + docId, true);
+
+        btnDownloadZip.Visible = string.Equals(Request.QueryString["compress"], "true", StringComparison.OrdinalIgnoreCase);
+        btnSaveFiles.Visible = savePath.Length > 0;
+
+        DataTable dtFiles = new DataTable();
+        string[] sentFiles = (Request.QueryString["fpath"] ?? "").Split('|');
+        DirectoryInfo directory = new DirectoryInfo(GetFolderPath());
+        if (directory.Exists)
         {
-            if (!string.IsNullOrEmpty(Session["nsessionid"].ToString()))
+            foreach (FileInfo file in directory.GetFiles())
             {
-                if (Request.QueryString["alPath"] != null)
+                foreach (string sentFile in sentFiles)
                 {
-                    string alPath = Request.QueryString["alPath"].ToString();
-                    DownloadAxLang(alPath);
-                }
-                else
-                {
-                    sid = Session["nsessionid"].ToString();
-
-                    if (Request.QueryString["fpath"] != null)
+                    if (file.Name == sentFile)
                     {
-                        strFiles = Request.QueryString["fpath"].ToString();
-
+                        BindDataGrid(sentFile, dtFiles);
+                        break;
                     }
-                    if (Request.QueryString["docid"].ToString() != null)
-                    {
-                        ViewState["Docid"] = Request.QueryString["docid"].ToString();
-                    }
-                    if (Request.QueryString["compress"].ToString() != null)
-                    {
-                        compressCheck = Request.QueryString["compress"].ToString();
-                    }
-                    if (Request.QueryString["path"].ToString() != null)
-                    {
-                        ViewState["savePath"] = Request.QueryString["path"].ToString();
-                    }
-                    if (Request.QueryString["dirName"].ToString() != null || Request.QueryString["dirName"].ToString() != "undefined")
-                    {
-                        dir = Request.QueryString["dirName"].ToString();
-                        dir = dir.Replace(";bkslh", "\\");
-                    }
-                    ViewState["dir"] = dir;
-                    if (compressCheck.ToString().ToLower().Equals("true"))
-                        btnDownloadZip.Visible = true;
-                    else
-                        btnDownloadZip.Visible = false;
-
-                    if (ViewState["savePath"].ToString() == "")
-                        btnSaveFiles.Visible = false;
-                    else
-                        btnSaveFiles.Visible = true;
-
-                    DataTable dtFiles = new DataTable();
-
-                    string[] sSentFiles = strFiles.Split('|');
-
-                    DirectoryInfo di = new DirectoryInfo(ScriptsPath + "\\Axpert\\" + sid + "\\" + ViewState["dir"].ToString() + "\\");
-
-                    if (di.Exists)
-                    {
-                        FileInfo[] files = di.GetFiles();
-
-                        foreach (System.IO.FileInfo fi in files)
-                        {
-                            for (int i = 0; i < sSentFiles.Length; i++)
-                            {
-                                if (fi.Name == sSentFiles[i].ToString())
-                                {
-                                    BindDataGrid(sSentFiles[i], dtFiles);
-                                    break;
-                                }
-                            }
-                        }
-                    }
-
-                    gvFiles.DataSource = dtFiles;
-                    gvFiles.DataBind();
                 }
             }
-            else
-            {
-                SessionExpired();
-            }
-
         }
+        gvFiles.DataSource = dtFiles;
+        gvFiles.DataBind();
     }
 
-    /// <summary>
-    /// function for handling session timeout.
-    /// </summary>
-    public void SessionExpired()
+    private string SessionRoot
     {
-        string url = objUtil.SESSEXPIRYPATH;
-        Response.Write("<script language='javascript'>");
-        Response.Write("parent.parent.location.href='" + url + "';");
-        Response.Write("</script>");
+        get { return Path.Combine(scriptsPath, "Axpert", Session["nsessionid"].ToString()); }
     }
 
-    private void BindDataGrid(string sFilename, DataTable dtFiles)
+    private string ResolvePath(string path, bool allowAbsolute)
+    {
+        try
+        {
+            return ResolveWithinRoot(SessionRoot, path, allowAbsolute);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            throw new HttpException(400, "Invalid file path.", ex);
+        }
+        catch (ArgumentException ex)
+        {
+            throw new HttpException(400, "Invalid file path.", ex);
+        }
+        catch (NotSupportedException ex)
+        {
+            throw new HttpException(400, "Invalid file path.", ex);
+        }
+    }
+
+    private string GetFolderPath()
+    {
+        string dir = Convert.ToString(ViewState["dir"]);
+        return ResolvePath(string.IsNullOrEmpty(dir) ? "." : dir, false);
+    }
+
+    private static bool IsFileName(string name)
+    {
+        return !string.IsNullOrWhiteSpace(name) && name != "." && name != ".." &&
+            name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 &&
+            name.IndexOf('\\') < 0 && name.IndexOf('/') < 0;
+    }
+
+    private static string ResolveWithinRoot(string root, string input, bool allowAbsolute)
+    {
+        if (string.IsNullOrWhiteSpace(root) || string.IsNullOrWhiteSpace(input) ||
+            (!allowAbsolute && Path.IsPathRooted(input)))
+            throw new UnauthorizedAccessException("Invalid file path.");
+
+        string fullRoot = Path.GetFullPath(root).TrimEnd('\\', '/');
+        string fullPath = Path.GetFullPath(Path.IsPathRooted(input) ? input : Path.Combine(fullRoot, input));
+        if (!fullPath.Equals(fullRoot, StringComparison.OrdinalIgnoreCase) &&
+            !fullPath.StartsWith(fullRoot + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            throw new UnauthorizedAccessException("File path is outside the permitted directory.");
+
+        string current = fullPath;
+        while (true)
+        {
+            if ((Directory.Exists(current) || File.Exists(current)) &&
+                (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                throw new UnauthorizedAccessException("Linked paths are not permitted.");
+            if (current.Equals(fullRoot, StringComparison.OrdinalIgnoreCase))
+                break;
+            current = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(current))
+                throw new UnauthorizedAccessException("Invalid file path.");
+        }
+        return fullPath;
+    }
+
+    private void BindDataGrid(string filename, DataTable dtFiles)
     {
         if (!dtFiles.Columns.Contains("FileName"))
             dtFiles.Columns.Add("FileName");
         if (!dtFiles.Columns.Contains("link"))
             dtFiles.Columns.Add("link");
-
-        DataRow dr = dtFiles.NewRow();
-        dr["Filename"] = sFilename;
-        dr["link"] = sFilename;
-        dtFiles.Rows.Add(dr);
-
+        DataRow row = dtFiles.NewRow();
+        row["Filename"] = filename;
+        row["link"] = filename;
+        dtFiles.Rows.Add(row);
     }
 
     protected void gvFiles_RowCommand(object sender, GridViewCommandEventArgs e)
     {
         if (e.CommandName == "Select")
-        {
-            GridViewRow row = (GridViewRow)((Control)e.CommandSource).Parent.Parent;
-            string link = e.CommandArgument.ToString();
-            OpenFiles(link);
-        }
+            OpenFiles(Convert.ToString(e.CommandArgument));
     }
 
     private void OpenFiles(string linkname)
     {
-
-        string sOutputPath = ScriptsPath + "Axpert\\" + Session["nsessionid"].ToString() + "\\" + ViewState["dir"].ToString() + linkname;
-        FileInfo sFile = new FileInfo(sOutputPath);
-        if (sFile.Exists)
-        {
-            Response.Clear();
-            Response.AddHeader("Content-Disposition", "attachment; filename=" + sFile.Name);
-            Response.AddHeader("Content-Length", sFile.Length.ToString());
-            Response.ContentType = "application/x-download";
-            Response.WriteFile(sFile.FullName);
-            Response.End();
-        }
-        else
-            Response.Write("This file does not exist.");
-
+        if (!IsFileName(linkname))
+            throw new HttpException(400, "Invalid file name.");
+        string path = ResolvePath(Path.Combine(GetFolderPath(), linkname), true);
+        SendFile(path, "application/x-download");
     }
+
     protected void btnDownloadZip_Click(object sender, EventArgs e)
     {
-        SaveAsZip();
-
-        string filePath;
-        if (ViewState["savePath"].ToString() != string.Empty)
-            filePath = ViewState["savePath"].ToString() + ViewState["Docid"].ToString() + ".zip";
-        else
-            filePath = ScriptsPath + "Axpert\\" + Session["nsessionid"].ToString() + "\\" + ViewState["dir"].ToString() + "\\" + ViewState["Docid"].ToString() + ".zip";
-
-        System.IO.FileInfo sfile = new System.IO.FileInfo(filePath);
-        if (sfile.Exists)
-        {
-            Response.Clear();
-            Response.AddHeader("Content-Disposition", "attachment; filename=" + sfile.Name);
-            Response.AddHeader("Content-Length", sfile.Length.ToString());
-            Response.ContentType = "application/x-zip-compressed";
-            Response.WriteFile(sfile.FullName);
-            Response.End();
-
-        }
-        else
-            Response.Write("This file does not exist.");
-
+        string zipPath = GetZipPath();
+        SaveAsZip(zipPath);
+        SendFile(zipPath, "application/x-zip-compressed");
     }
 
-    private void SaveAsZip()
+    private string GetZipPath()
     {
-        try
+        string savePath = Convert.ToString(ViewState["savePath"]);
+        string docId = Convert.ToString(ViewState["Docid"]);
+        string zipPath = string.IsNullOrEmpty(savePath)
+            ? Path.Combine(GetFolderPath(), docId + ".zip")
+            : savePath + docId + ".zip";
+        return ResolvePath(zipPath, true);
+    }
+
+    private void SaveAsZip(string zipPath)
+    {
+        string folderPath = GetFolderPath();
+        using (Package zip = ZipPackage.Open(zipPath, FileMode.Create, FileAccess.ReadWrite))
         {
-            string sid = Session["nsessionid"].ToString();
-            string zipPath;
-
-            string folderPath = ScriptsPath + "Axpert\\" + sid + "\\" + ViewState["dir"].ToString() + "\\";
-            if (ViewState["savePath"].ToString() != string.Empty)
-                zipPath = ViewState["savePath"].ToString() + ViewState["Docid"].ToString() + ".zip";
-            else
-                zipPath = folderPath + ViewState["Docid"].ToString() + ".zip";
-
-            //create a new one 
-            Package zip = ZipPackage.Open(zipPath, System.IO.FileMode.Create, System.IO.FileAccess.ReadWrite);
-
-            //Add all files in the folder:
-            System.IO.DirectoryInfo di = new System.IO.DirectoryInfo(folderPath);
-            System.IO.FileInfo[] diFileinfo = di.GetFiles();
-
-            foreach (System.IO.FileInfo drfile in diFileinfo)
+            foreach (FileInfo file in new DirectoryInfo(folderPath).GetFiles())
             {
-                if (drfile.ToString().IndexOf(".pdf") > -1)
-                    AddToArchive(zip, ScriptsPath + "Axpert\\" + sid + "\\" + ViewState["dir"].ToString() + "\\" + drfile.ToString());
-
+                if (string.Equals(file.Extension, ".pdf", StringComparison.OrdinalIgnoreCase))
+                    AddToArchive(zip, ResolvePath(file.FullName, true));
             }
-            zip.Close();
-
         }
-        catch (Exception) { }
-
     }
 
-    private void AddToArchive(Package zip, string fileToAdd)
+    private static void AddToArchive(Package zip, string fileToAdd)
     {
-        try
-        {
-            //Replae spaces with an underscore (_) 
-            string uriFileName = fileToAdd.Replace(" ", "_");
-
-            //A Uri always starts with a forward slash "/" 
-            string zipUri = String.Concat("/", System.IO.Path.GetFileName(uriFileName));
-
-            Uri partUri = new Uri(zipUri, UriKind.Relative);
-            string contentType = System.Net.Mime.MediaTypeNames.Application.Zip;
-
-            //The PackagePart contains the information: 
-            // Where to extract the file when it's extracted (partUri) 
-            // The type of content stream (MIME type):  (contentType) 
-            //The type of compression:  (CompressionOption.Normal)   
-            PackagePart pkgPart = zip.CreatePart(partUri, contentType, CompressionOption.Normal);
-
-            //Read all of the bytes from the file to add to the zip file 
-            Byte[] bites = File.ReadAllBytes(fileToAdd);
-
-            //Compress and write the bytes to the zip file 
-            pkgPart.GetStream().Write(bites, 0, bites.Length);
-        }
-        catch (Exception) { }
+        string uriFileName = fileToAdd.Replace(" ", "_");
+        Uri partUri = new Uri(String.Concat("/", Path.GetFileName(uriFileName)), UriKind.Relative);
+        PackagePart part = zip.CreatePart(partUri, System.Net.Mime.MediaTypeNames.Application.Zip, CompressionOption.Normal);
+        using (Stream partStream = part.GetStream())
+        using (FileStream input = File.OpenRead(fileToAdd))
+            input.CopyTo(partStream);
     }
+
     protected void btnSaveFiles_Click(object sender, EventArgs e)
     {
-        try
+        string savePath = Convert.ToString(ViewState["savePath"]);
+        if (string.IsNullOrEmpty(savePath))
+            throw new HttpException(400, "No save destination was supplied.");
+
+        string docId = Convert.ToString(ViewState["Docid"]);
+        string destination = ResolvePath(savePath + docId, true);
+        Directory.CreateDirectory(destination);
+        foreach (FileInfo file in new DirectoryInfo(GetFolderPath()).GetFiles())
         {
-            string currentPath = ScriptsPath + "Axpert\\" + Session["nsessionid"].ToString() + "\\" + ViewState["dir"].ToString() + "\\";
-            string filePath = ViewState["savePath"].ToString() + ViewState["Docid"].ToString() + "\\";
-
-            if (!Directory.Exists(filePath))
+            if (file.Name != docId + ".zip")
             {
-                Directory.CreateDirectory(filePath);
+                string source = ResolvePath(file.FullName, true);
+                string target = ResolvePath(Path.Combine(destination, file.Name), true);
+                File.Copy(source, target, true);
             }
-            System.IO.DirectoryInfo di = new System.IO.DirectoryInfo(currentPath);
-            System.IO.FileInfo[] diFileinfo = di.GetFiles();
-
-            foreach (System.IO.FileInfo drfile in diFileinfo)
-            {
-                if (drfile.ToString() != ViewState["Docid"].ToString() + ".zip")
-                {
-                    File.Copy(currentPath + drfile.ToString(), filePath + drfile.ToString(), true);
-                }
-            }
-            Response.Write("<script>showAlertDialog('success',4013,'client');</script>");
-            Response.Write("<script>window.close();</script>");
-            Response.End();
         }
+        Response.Write("<script>showAlertDialog('success',4013,'client');</script>");
+        Response.Write("<script>window.close();</script>");
+        Response.End();
+    }
 
-        catch (Exception) { }
+    private void SendFile(string path, string contentType)
+    {
+        FileInfo file = new FileInfo(ResolvePath(path, true));
+        if (!file.Exists)
+            throw new HttpException(404, "File not found.");
+        Response.Clear();
+        Response.AddHeader("Content-Disposition", "attachment; filename=\"" + file.Name + "\"");
+        Response.AddHeader("Content-Length", file.Length.ToString());
+        Response.ContentType = contentType;
+        Response.WriteFile(file.FullName);
+        Response.End();
     }
 
     public void DownloadAxLang(string fpath)
     {
-        try
+        string languagePath = ResolvePath(objUtil.ReplaceUrlSpecialChars(fpath.Replace(";bkslh", "\\")), true);
+        string downloadPath = ResolvePath(Path.Combine(languagePath, "download"), true);
+        DirectoryInfo directory = new DirectoryInfo(downloadPath);
+        if (!directory.Exists)
+            throw new HttpException(404, "Language export not found.");
+
+        using (ZipFile zip = new ZipFile())
         {
-            if (!string.IsNullOrEmpty(fpath))
+            zip.AlternateEncodingUsage = ZipOption.AsNecessary;
+            zip.AddDirectoryByName("AxLanguages");
+            foreach (FileInfo file in directory.GetFiles())
             {
-                fpath = Path.Combine(fpath, "download");
-                DirectoryInfo di = new DirectoryInfo(fpath);
-
-                if (di.Exists)
+                switch (file.Name)
                 {
-                    FileInfo[] files = di.GetFiles();
-
-                    if (files.Length > 0)
-                    {
-                        using (ZipFile zip = new ZipFile())
-                        {
-                            zip.AlternateEncodingUsage = ZipOption.AsNecessary;
-                            zip.AddDirectoryByName("AxLanguages");
-
-                            foreach (FileInfo sFile in files)
-                            {
-                                switch (sFile.Name)
-                                {
-                                    case "tstruct.xlsx":
-                                    case "iviews.xlsx":
-                                    case "axpages.xlsx":
-                                    case "errorcodes.xlsx":
-                                    case "cards.xlsx":
-                                        zip.AddFile(sFile.FullName, "AxLanguages");
-                                        break;
-                                }
-                            }
-                            Response.Clear();
-                            Response.ContentType = "application/zip";
-                            string zipName = String.Format("AxLanguages_{0}.zip", DateTime.Now.ToString("yyyy-MMM-dd-HHmmss"));
-                            Response.AddHeader("content-disposition", "attachment; filename=" + zipName);
-
-                            using (var zipStream = new MemoryStream())
-                            {
-                                zip.Save(zipStream);
-                                zipStream.Position = 0;
-                                zipStream.CopyTo(Response.OutputStream);
-                            }
-
-                            Response.Flush();
-                        }
-                    }
+                    case "tstruct.xlsx":
+                    case "iviews.xlsx":
+                    case "axpages.xlsx":
+                    case "errorcodes.xlsx":
+                    case "cards.xlsx":
+                        zip.AddFile(ResolvePath(file.FullName, true), "AxLanguages");
+                        break;
                 }
             }
-        }
-        catch (Exception ex)
-        {
-        }
-        finally
-        {
-            Response.Close();
+            Response.Clear();
+            Response.ContentType = "application/zip";
+            string zipName = String.Format("AxLanguages_{0}.zip", DateTime.Now.ToString("yyyy-MMM-dd-HHmmss"));
+            Response.AddHeader("Content-Disposition", "attachment; filename=" + zipName);
+            using (MemoryStream zipStream = new MemoryStream())
+            {
+                zip.Save(zipStream);
+                zipStream.Position = 0;
+                zipStream.CopyTo(Response.OutputStream);
+            }
+            Response.End();
         }
     }
 }

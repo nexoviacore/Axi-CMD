@@ -279,6 +279,7 @@ public class Constants
     public const string AXPDEVOPTION_CONN_KEY = "AxDevOption";
     public const string AXPCAPTCHA_CONN_KEY = "AxCaptcha";
     public const string ASBPATH_CONN_KEY = "ASBPath";
+    public const string AXPSINGLESIGNIN_CONN_KEY = "AxSingleSignIn";
 
     public const string AX_COMMON_APPSETTING_KEY = "AxAccessCodeSettings";
 

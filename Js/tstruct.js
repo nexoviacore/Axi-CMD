@@ -1,4 +1,4 @@
-﻿//-------------------List of functions in this file----------------------------------
+//-------------------List of functions in this file----------------------------------
 //OnTstructLoad() -Function to fill the fields with data which is called on load of the tstruct page. 
 //MainFocus(fldObj, fldIndex) -Function which is executed on focussing a tstruct field.
 //MainBlur(fldObj, fldIndex) -Function which is executed on blur of a field.
@@ -380,7 +380,7 @@ function unionSets(...sets) {
     }, new Set());
 }
 
-function clearHiddenGridstack(divId, isTable = false) {
+function clearHiddenGridstack(divId, isTable = false, resizeEditors = false) {
     divId = divId.concat();
     var thisDC = divId.startsWith("divDc") ? parseInt(divId.substr(5), 10) : divId.startsWith("sp") ? parseInt(divId.substr(divId.lastIndexOf("F") + 1), 10) : divId.startsWith("#gridHd") ? parseInt(divId.substr(7), 10) : divId.startsWith("#tab-") ? parseInt(divId.substr(5), 10) : 0;
     divId = divId.startsWith("#") ? divId.substr(1) : divId;
@@ -404,6 +404,9 @@ function clearHiddenGridstack(divId, isTable = false) {
     //if (jsonText != undefined && jsonText != "") {
     if ($.isEmptyObject(designObj)) {
         jsonText = "";
+        if (resizeEditors) {
+            resizeGridStackEditors(divId);
+        }
         return;
     }
     //$($(".grid-stack")[0]).data("gridstack").removeWidget($('#randomID_111'), false)
@@ -697,7 +700,7 @@ function clearHiddenGridstack(divId, isTable = false) {
                             try {
                                 var tempRowNo = $(colID).parents(".griddivColumn").find("tbody tr:eq(0)").attr("id");
                                 rowNoDcNo = tempRowNo.substr(tempRowNo.lastIndexOf("F") - 3, 3) + "F" + thisDC;
-                            } catch (ex) {}
+                            } catch (ex) { }
                             if (colID.startsWith("#uniqueThHead"))
                                 $(colID).parents(".griddivColumn").find("tbody tr td label[id^=lblSlNo]").parent("td").hide();
                             else if (colID.startsWith("#uniqueEditDeleteAct"))
@@ -730,8 +733,51 @@ function clearHiddenGridstack(divId, isTable = false) {
     } catch (ex) {
         //debugger
     }
+    if (resizeEditors) {
+        resizeGridStackEditors(divId);
+    }
     //hiddenGS.forEach(function (elm, ind) {  });
     //}
+}
+
+function resizeGridStackEditors(divId) {
+    if (typeof CKEDITOR == "undefined" || !CKEDITOR.instances) {
+        return;
+    }
+
+    var $container = $("#" + divId);
+    if (!$container.length) {
+        return;
+    }
+
+    Object.keys(CKEDITOR.instances).forEach(function (editorId) {
+        var editor = CKEDITOR.instances[editorId];
+        if (!editor || !editor.element || !editor.element.$) {
+            return;
+        }
+
+        var editorElement = editor.container && editor.container.$ ? editor.container.$ : editor.element.$;
+        if (!$container.has(editorElement).length && !$container.has(editor.element.$).length) {
+            return;
+        }
+
+        var $gridItem = $(editorElement).closest(".grid-stack-item");
+        if (!$gridItem.length) {
+            $gridItem = $(editor.element.$).closest(".grid-stack-item");
+        }
+
+        var gridHeight = parseInt($gridItem.attr("data-gs-height"), 10);
+        if (isNaN(gridHeight)) {
+            var gridNode = $gridItem.data("_gridstack_node");
+            if (gridNode) {
+                gridHeight = gridNode.height;
+            }
+        }
+
+        if (gridHeight > 0) {
+            resizeGridStackCalcEditor(editor, gsiPixels(gridHeight));
+        }
+    });
 }
 
 function generateRtlPos(gsNode) {
@@ -1484,18 +1530,7 @@ function applyGridStackCalcHeight(currentElm, elm, gsiHeight, fullFieldHeight) {
             "height": (gsiPX + gsConf[compressNormalMode].labelHeight) + "px"
         };
         if (typeof CKEDITOR.instances[$(currentElm).attr("id")] != "undefined") {
-            //var ckHeight = CKEDITOR.instances[$(currentElm).attr("id")].resize( '100%', gsiHeight.height, true );
-            try {
-                CKEDITOR.instances[$(currentElm).attr("id")].on("instanceReady", function () {
-                    if(!staticRunMode) {
-                        this.resize('100%', gsiPX);
-                    } else {
-                        this.resize('100%', ($(this.ui.contentsElement.$).parents(".grid-stack-item-content").height()-$(this.ui.contentsElement.$).parents(".grid-stack-item-content").children(".fld-wrap3").outerHeight(true)-2) -  $(this.ui.contentsElement.$).siblings().toArray().reduce((total, elm)=>{
-                            return total = total + $(elm).outerHeight(true);            
-                        }, 0), true );
-                    }                
-                });
-            } catch (error) {}            
+            resizeGridStackCalcEditor(CKEDITOR.instances[$(currentElm).attr("id")], gsiPX);
         } else {
             if (typeof designObj != "undefined" && designObj[0] != null && designObj[0].dcLayout != null && designObj[0].dcLayout == "default") {
                 if (currentElm.hasClass('memofam gridstackCalc') && staticRunMode) {
@@ -1505,6 +1540,65 @@ function applyGridStackCalcHeight(currentElm, elm, gsiHeight, fullFieldHeight) {
                     currentElm.parent().css(fullFieldHeight);
             }
         }
+    }
+}
+
+function resizeGridStackCalcEditor(editor, gsiPX) {
+    function resizeEditor() {
+        if (!staticRunMode) {
+            editor.resize('100%', gsiPX);
+            return;
+        }
+
+        var contents = $(editor.ui.contentsElement.$);
+        var gridContent = contents.parents(".grid-stack-item-content").first();
+        if (!gridContent.length || gridContent.height() <= 0) {
+            return;
+        }
+
+        var labelHeight = gridContent.children(".fld-wrap3").outerHeight(true) || 0;
+        var availableHeight = gridContent.height() - labelHeight - 2;
+        editor.container.removeStyle('height');
+        var toolbarHeight = contents.siblings().toArray().reduce(function (total, elm) {
+            return total + $(elm).outerHeight(true);
+        }, 0);
+        var editorHeight = availableHeight - toolbarHeight;
+        if (editorHeight > 0) {
+            editor.resize('100%', editorHeight, true);
+        }
+    }
+
+    if (!staticRunMode) {
+        if (editor.status === "ready") {
+            resizeEditor();
+        } else {
+            editor.once("instanceReady", resizeEditor);
+        }
+        return;
+    }
+
+    editor._axGridStackResizeEditor = resizeEditor;
+    if (!editor._axGridStackResizeBound) {
+        editor.on("axToolbarLayoutChanged", function () {
+            if (editor._axGridStackResizeEditor) {
+                editor._axGridStackResizeEditor();
+            }
+        });
+        editor._axGridStackResizeBound = true;
+    }
+
+    function resizeWhenToolbarReady() {
+        if (!editor._axToolbarCollapseEnabled || editor._axToolbarLayoutReady) {
+            resizeEditor();
+        }
+    }
+
+    if (editor.status === "ready") {
+        resizeWhenToolbarReady();
+    } else {
+        editor.once("instanceReady", function () {
+            window.setTimeout(resizeWhenToolbarReady, 0);
+        });
     }
 }
 
@@ -5763,16 +5857,6 @@ function GetTabData(tabNo) {
 
         if (($("#divDc" + CurrTabNo).find("div[class*=cke_editor_]").length > 0 || $("#divDc" + CurrTabNo).find(".memofam.gridstackCalc").length>0) && isTabHtml) {
             try {
-                let _thisEls = $("#divDc" + CurrTabNo).find("div[class*=cke_editor_]").length == 0 ? $("#divDc" + CurrTabNo).find(".memofam.gridstackCalc") : $("#divDc" + CurrTabNo).find("div[class*=cke_editor_]");
-                _thisEls.each(function () {
-                    var _thisID = typeof $(this).siblings("textarea").attr("id") != "undefined" ? $(this).siblings("textarea").attr("id") : $(this).attr("id");
-                    if (typeof CKEDITOR.instances[_thisID] != "undefined") {
-                        try {
-                            var _this = CKEDITOR.instances[_thisID];
-                            _this.destroy();
-                        } catch (error) { }
-                    }
-                });
                 allRtfTextAreasTab(CurrTabNo);
                 CKEDITOR.on('instanceReady', function (event) {
                     event.editor.on('change', function () {
@@ -5798,8 +5882,11 @@ function focusOnFirstInputOnTabClick(tabNo, reffreshEditor) {
         var elemntsToCheck = 'button[tabindex!="-1"],a[tabindex!="-1"],input[tabindex!="-1"],textarea[tabindex!="-1"],select[tabindex!="-1"],table tbody tr[tabindex!="-1"]';
         var inputs = $('#divDc' + tabNo).find(elemntsToCheck).filter(':visible').not(':disabled');
         $(inputs).first().focus();
-        if (reffreshEditor === true)
+        allRtfTextAreasTab(tabNo);
+        clearHiddenGridstack('divDc' + tabNo, false, true);
+        if (reffreshEditor === true) {
             refreshEditor(tabNo);
+        }
 
         let isExitDummy = false;
         if (gridDummyRowVal.length > 0) {
@@ -6429,6 +6516,7 @@ function AssignJQueryEvents(dcArray,_calledFrom="") {
                         enableTime: true,
                         noCalendar: true,
                         dateFormat: "h:i K",
+                        allowInput: true,
                         disableMobile: true,
                         clickOpens: false,
                         onReady: function (selectedDates, dateStr, instance) {
@@ -6441,20 +6529,38 @@ function AssignJQueryEvents(dcArray,_calledFrom="") {
                             $input.on("click", function () {
                                 instance.open();
                             });
-                            $input.on("keydown", function () {
-                                instance.open();
+                            $input.on("input", function () {
+                                if (!this.value.trim() && instance.selectedDates.length) {
+                                    instance.clear(false);
+                                }
+                            });
+                            $input.on("keydown", function (event) {
+                                if (event.key === "ArrowDown" || event.keyCode === 40) {
+                                    event.preventDefault();
+                                    if (!instance.isOpen) {
+                                        instance.open();
+                                    }
+                                    if (instance.hourElement) {
+                                        instance.hourElement.focus();
+                                        instance.hourElement.select();
+                                    }
+                                }
                             });
                         },
                         onPreCalendarPosition: function (selectedDates, dateStr, instance) {
                             let _thisfpVal = $input.val();
-                            if (_thisfpVal != "")
+                            if (_thisfpVal && _thisfpVal.trim() !== "")
                                 instance.setDate(_thisfpVal);
+                            else
+                                instance.clear(false);
                         },
                         onOpen: function (selectedDates, dateStr, instance) {
                             MainFocus($input);
                         },
                         onClose: function (selectedDates, dateStr, instance) {
-                            MainBlur($input);
+                            setTimeout(function () {
+                                MainBlur($input);
+                            }, 0);
                         }
                     });
                     $input
@@ -6471,6 +6577,7 @@ function AssignJQueryEvents(dcArray,_calledFrom="") {
                         noCalendar: true,
                         dateFormat: "H:i",
                         time_24hr: true,
+                        allowInput: true,
                         disableMobile: true,
                         clickOpens: false,
                         onReady: function (selectedDates, dateStr, instance) {
@@ -6483,20 +6590,38 @@ function AssignJQueryEvents(dcArray,_calledFrom="") {
                             $input.on("click", function () {
                                 instance.open();
                             });
-                            $input.on("keydown", function () {
-                                instance.open();
+                            $input.on("input", function () {
+                                if (!this.value.trim() && instance.selectedDates.length) {
+                                    instance.clear(false);
+                                }
+                            });
+                            $input.on("keydown", function (event) {
+                                if (event.key === "ArrowDown" || event.keyCode === 40) {
+                                    event.preventDefault();
+                                    if (!instance.isOpen) {
+                                        instance.open();
+                                    }
+                                    if (instance.hourElement) {
+                                        instance.hourElement.focus();
+                                        instance.hourElement.select();
+                                    }
+                                }
                             });
                         },
                         onPreCalendarPosition: function (selectedDates, dateStr, instance) {
                             let _thisfpVal = $input.val();
-                            if (_thisfpVal != "")
+                            if (_thisfpVal && _thisfpVal.trim() !== "")
                                 instance.setDate(_thisfpVal);
+                            else
+                                instance.clear(false);
                         },
                         onOpen: function (selectedDates, dateStr, instance) {
                             MainFocus($input);
                         },
                         onClose: function (selectedDates, dateStr, instance) {
-                            MainBlur($input);
+                            setTimeout(function () {
+                                MainBlur($input);
+                            }, 0);
                         }
                     });
                     $input
@@ -6985,10 +7110,15 @@ function AddInlineRow(dcNo, calledFrom, keyColValue, newCalledFrom) {
         }
         if (calledFrom == undefined || calledFrom == "newRow" || calledFrom == "AddRow") {
             if (newCalledFrom != "GetDep" && newCalledFrom != "Action") { //if (newCalledFrom != "GetDep") {//Addrow service calling after import row to grid action call, so it has avoided with this condition 
-                if (typeof wsPerfEnabled != "undefined" && wsPerfEnabled)
-                    CallEvaluateOnAddPerf(dcNo, newRowNo, fields, calledFrom);
-                else
-                    CallEvaluateOnAdd(dcNo, newRowNo, fields, calledFrom);
+                if (newCalledFrom == "FillGrid" && isMobile && axInlineGridEdit) {
+                    if (!gridRowEditOnLoad)
+                        UpdateFieldArray(ConstructFieldName(axpIsRowValid + dcNo, dcNo, parseInt(newRowNo, 10)), newRowNo, "", "parent", "AddRow");
+                } else {
+                    if (typeof wsPerfEnabled != "undefined" && wsPerfEnabled)
+                        CallEvaluateOnAddPerf(dcNo, newRowNo, fields, calledFrom);
+                    else
+                        CallEvaluateOnAdd(dcNo, newRowNo, fields, calledFrom);
+                }
             }
         }
 
@@ -9396,6 +9526,22 @@ function NewTstruct() {
     }
 }
 
+function EvaluateTimeFieldExpressionOnFormLoad(currField, currFieldID) {
+    if (typeof isDoFormLoadWSCalled == "undefined" || isDoFormLoadWSCalled !== false)
+        return;
+    if ($j("#recordid000F0").val() !== "0")
+        return;
+
+    var fieldIndex = GetFieldIndex(currField);
+    if (fieldIndex == -1 || typeof FFieldType[fieldIndex] != "string" || FFieldType[fieldIndex].toLowerCase() != "time")
+        return;
+    var expressionIndex = GetFldNamesIndx(currField);
+    if (expressionIndex == -1 || typeof Expressions[expressionIndex] == "undefined" || Expressions[expressionIndex] == null || Expressions[expressionIndex].toString() == "")
+        return;
+
+    EvaluateAxFunction(currField, currFieldID);
+}
+
 //TO Get DoFormLoad data from client side with the result & tstruct HTML.
 function GetFormLoadData(tstQureystr, isDraft, forceRefresh = "false",isdirectCall="false") {
     if (typeof isDraft == "undefined")
@@ -9482,6 +9628,7 @@ function GetFormLoadData(tstQureystr, isDraft, forceRefresh = "false",isdirectCa
                 ShowDimmer(true);
                 resTstHtmlLS = '';
                 var result = data.d;
+                isDoFormLoadWSCalled = "";
                 if (result != "" && !result.startsWith("Error:")) {
                     if (result.split("*♦♠*").length > 1) {
                         tstPermissions = result.split("*♦♠*")[1];
@@ -9608,6 +9755,8 @@ function GetFormLoadData(tstQureystr, isDraft, forceRefresh = "false",isdirectCa
                             wsPerfFormLoadCall = tstPerfVars.split(";")[0] == "true" ? true : false;
                             wsPerfEvalExpClient = tstPerfVars.split(";")[1].split(",");
                             headerAttachDir = tstPerfVars.split(";")[2];
+                            if (tstPerfVars.split(";").length > 5)
+                                isDoFormLoadWSCalled = tstPerfVars.split(";")[5] == "true";
                             try {
                                 if (tstPerfVars.split(";").length > 3) {
                                     formParamFlds = tstPerfVars.split(";")[3].split(",");
@@ -10046,6 +10195,7 @@ function GetTstHtmlLS(_TstlocalStorage, _permissionVars="") {
         document.title = "Tstruct";
         recordid = "0";
         $j("#recordid000F0").val("0");
+        window.isDoFormLoadWSCalled = false;
         AxFormControlList = new Array();
         AxSetFldCaption = new Array();
         AxFCBtnReadOnly = new Array();
@@ -10202,6 +10352,7 @@ function GetTstHtmlLS(_TstlocalStorage, _permissionVars="") {
                 resTstHtmlLS = transid;
         }
     }
+    window.isDoFormLoadWSCalled = false;
 }
 
 function isLocalStorageHtml() {
@@ -14633,21 +14784,44 @@ $j(document).on('click', '.printhtmltopdf', function () {
         ShowDialog("error", 2021, "client");
         return;
     } else {
+        var requestEncryption;
+        try {
+            requestEncryption = encryptTstDetailsWithResponseKey(JSON.stringify({
+                key: tstDataId,
+                fname: formId
+            }));
+            if (!requestEncryption || !requestEncryption.encryptedRequest || !requestEncryption.responseKey) {
+                throw new Error("Request encryption was unavailable.");
+            }
+        } catch (ex) {
+            ShowDimmer(false);
+            ShowDialog("warning", "Unable to secure the PDF request. Please refresh the page and try again.");
+            return;
+        }
+
         $j.ajax({
             url: 'htmltopdf.aspx/Getpdftohtml',
             type: 'POST',
             cache: false,
             async: false,
-            data: JSON.stringify({
-                key: tstDataId,
-                fname: formId
-            }),
+            data: JSON.stringify({ encryptedRequest: requestEncryption.encryptedRequest }),
             dataType: 'json',
             contentType: "application/json",
             beforeSend: function () {
                 ShowDimmer(true);
             },
             success: function (data) {
+                try {
+                    data.d = decryptTstResponse(data.d, requestEncryption.responseKey);
+                } catch (ex) {
+                    var plainFailure = typeof data.d === "string" &&
+                        (data.d.indexOf("error~") === 0 || data.d.indexOf("session~") === 0 || data.d === "error");
+                    if (!plainFailure) {
+                        ShowDimmer(false);
+                        ShowDialog("warning", "Unable to decrypt the PDF response. Please try again.");
+                        return;
+                    }
+                }
                 if (data.d != null || data.d != "") {
                     if (data.d.split('~')[0] != "error" && data.d.split('~')[0] != "session") {
                         var waitTime = 2000;
@@ -14733,17 +14907,35 @@ $j(document).on('click', '.printhtmltopdf', function () {
 });
 
 function deletepdffile(filePath) {
+    var requestEncryption;
+    try {
+        requestEncryption = encryptTstDetailsWithResponseKey(JSON.stringify({ pdfPath: filePath }));
+        if (!requestEncryption || !requestEncryption.encryptedRequest || !requestEncryption.responseKey) {
+            throw new Error("Request encryption was unavailable.");
+        }
+    } catch (ex) {
+        ShowDimmer(false);
+        ShowDialog("warning", "Unable to secure the PDF cleanup request. Please refresh the page and try again.");
+        return;
+    }
+
     $j.ajax({
         url: 'htmltopdf.aspx/DeletePrintPDF',
         type: 'POST',
         cache: false,
-        data: JSON.stringify({
-            pdfPath: filePath
-        }),
+        data: JSON.stringify({ encryptedRequest: requestEncryption.encryptedRequest }),
         async: false,
         dataType: 'json',
         contentType: "application/json",
         success: function (data) {
+            try {
+                var result = decryptTstResponse(data.d, requestEncryption.responseKey);
+                if (result !== "true") {
+                    UpdateExceptionMessageInET("PDF cleanup failed: " + result);
+                }
+            } catch (ex) {
+                UpdateExceptionMessageInET("PDF cleanup response decryption failed.");
+            }
             ShowDimmer(false);
         },
         error: function (xhr, textStatus, errorThrown) {
@@ -19552,8 +19744,13 @@ function bindNotificationFldData(notifyData) {
                     _val = _val.toString().replace(new RegExp("\\n", "g"), "");
                     _val = _val.replace(new RegExp("\\t", "g"), "&#9;");
                     _val = ReverseCheckSpecialChars(_val);
-
-                    _dataJson += `{"n":"` + _key + `","v":"` + _val + `","r":"` + _rowN + `","t":"s"},`;
+                    const fNameInd = FNames.indexOf(_key);
+                    const fldataType = fNameInd >= 0 ? String(FDataType[fNameInd] || "").toLowerCase() : "";
+                    const fdType = fldataType === "image" ? "i"
+                        : fldataType === "numeric" ? "n"
+                            : fldataType === "date" ? "d"
+                                : "s";
+                    _dataJson += `{"n":"` + _key + `","v":"` + _val + `","r":"` + _rowN + `","t":"` + fdType + `"},`;
                 }
             }
         }
@@ -19835,10 +20032,12 @@ function BindAxpFilesonDep(_thisFldName, _thisfldValue) {
     var _myDropzone = Dropzone.forElement(dropzone);
     var files = _myDropzone.files;
     let _isfiledel = false;
+    window.axpRestoringFiles = true;
     for (var i = 0; i < files.length; i++) {
         _myDropzone.removeFile(files[i]);
         _isfiledel = true;
     }
+    window.axpRestoringFiles = false;
     if (_isfiledel) {
         DeletedFieldValue.length = 0;
         $("#" + _thisFldName).val(_thisfldValue);
@@ -20539,18 +20738,28 @@ function switchOffCacheData(isShowMessage) {
 function AxDevStudioHelper(_transid) {
     try {
         if (_transid == "sect") {
+            var hasHtmlPageAssets = $("#DivFrame3 .formGridRow").find("[id^='filetype']").filter(function () {
+                return !!$(this).val();
+            }).length > 0 || (typeof DCHasDataRows != "undefined" && DCHasDataRows[2] && DCHasDataRows[2].toLowerCase() != "false");
             $("#wBdr").addClass("htmlPagesCls");
             $("#wBdr").css({ "height": "85vh", "overflow": "auto" });
             ToggleWizardDc("3", "hide");
-            if ($(".tstructMainBottomFooter .BottomToolbarBar").find("[onclick='previewHtmlPage();']").length == 0) {
+            var bottomToolbar = $(".tstructMainBottomFooter .BottomToolbarBar").filter(function () {
+                return $(this).find("#ftbtn_iDiscard,#ftbtn_iNew").length > 0;
+            }).last();
+            if (bottomToolbar.length == 0)
+                bottomToolbar = $(".tstructMainBottomFooter .BottomToolbarBar").last();
+            if (bottomToolbar.length > 0) {
                 var customButtons = `
         <button onclick="previewHtmlPage();" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="previewHtmlPageId" title="Preview"><span class="material-icons">preview</span><span class="hpCustBtnsText">Preview</span></button>
         
         <button onclick="addCssJs(this.id);" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="addCssRow" title="Add Css"><span class="material-icons">code</span><span class="hpCustBtnsText">Add Css</span></button>
 
         <button onclick="addCssJs(this.id);" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="addJsRow" title="Add Js"><span class="material-icons">code</span><span class="hpCustBtnsText">Add Js</span></button>
+        <button onclick="addCssJs(this.id);" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="addImageRow" title="Add Image"><span class="material-icons">image</span><span class="hpCustBtnsText">Add Image</span></button>
         `;
-                $(".tstructMainBottomFooter .BottomToolbarBar").prepend(customButtons);
+                bottomToolbar.find("#previewHtmlPageId,#addCssRow,#addJsRow,#addImageRow").remove();
+                bottomToolbar.prepend(customButtons);
             }
             let HPImagePath = $("#hdnAxpertWebDirPath").val() + proj + "\\HTMLPages\\images\\*";
             SetFieldValue("AxpFilePath_hpImages000F1", HPImagePath);
@@ -20573,35 +20782,44 @@ function AxDevStudioHelper(_transid) {
                 SetFieldValue(`${htmlObj.fields.template}`, htmlObj.template.name);
                 UpdateFieldArray(`${htmlObj.fields.template}`, GetFieldsRowNo(`${htmlObj.fields.template}`), htmlObj.template.name, "parent");
                 /*$("#DivFrame3").hide();*/
+                ToggleWizardDc("3", "show");
                 $("#DivFrame3").show();
-                $("#DivFrame3").removeClass('d-none');
                 $("#DivFrame3 .gridIconBtns").addClass('d-none');
                 loadcontentsFromFile();
                 htmlCodeMirror.getDoc().setValue($(`#${htmlObj.fields.htmlCm}`).val());
                 htmlObj.template.files.html = htmlObj.template.files.html == "" ? $(`#${htmlObj.fields.htmlCm}`).val() : htmlObj.template.files.html;
-            } else if (recordid == "0" || (recordid != "0" && DCHasDataRows[2].toLowerCase() == "false")) {
-                $("#DivFrame3").hide();
-                $("#DivFrame3").addClass('d-none');
+            } else if (recordid == "0" || (recordid != "0" && !hasHtmlPageAssets)) {
+                ToggleWizardDc("3", "hide");
             }
             else {
+                ToggleWizardDc("3", "show");
                 $("#DivFrame3").show();
-                $("#DivFrame3").removeClass('d-none');
                 $("#DivFrame3 .gridIconBtns").addClass('d-none');
             }
         }
         if (_transid == "a__rp") {
+            var hasReactPageAssets = $("#DivFrame3 .formGridRow").find("[id^='filetype']").filter(function () {
+                return !!$(this).val();
+            }).length > 0 || (typeof DCHasDataRows != "undefined" && DCHasDataRows[2] && DCHasDataRows[2].toLowerCase() != "false");
             $("#wBdr").addClass("htmlPagesCls");
             $("#wBdr").css({ "height": "85vh", "overflow": "auto" });
             ToggleWizardDc("3", "hide");
-            if ($(".tstructMainBottomFooter .BottomToolbarBar").find("[onclick='previewReactPage();']").length == 0) {
+            var bottomToolbar = $(".tstructMainBottomFooter .BottomToolbarBar").filter(function () {
+                return $(this).find("#ftbtn_iDiscard,#ftbtn_iNew").length > 0;
+            }).last();
+            if (bottomToolbar.length == 0)
+                bottomToolbar = $(".tstructMainBottomFooter .BottomToolbarBar").last();
+            if (bottomToolbar.length > 0) {
                 var customButtons = `
         <button onclick="previewReactPage();" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="previewReactPageId" title="Preview"><span class="material-icons">preview</span><span class="hpCustBtnsText">Preview</span></button>
         
         <button onclick="addCssJs(this.id);" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="addCssRow" title="Add Css"><span class="material-icons">code</span><span class="hpCustBtnsText">Add Css</span></button>
 
         <button onclick="addCssJs(this.id);" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="addJsRow" title="Add Js"><span class="material-icons">code</span><span class="hpCustBtnsText">Add Js</span></button>
+        <button onclick="addCssJs(this.id);" class="btn btn-white btn-color-gray-700 btn-active-primary btn-sm d-inline-flex align-items-center shadow-sm me-2 dwbIvBtnbtm" type="button" id="addImageRow" title="Add Image"><span class="material-icons">image</span><span class="hpCustBtnsText">Add Image</span></button>
         `;
-                $(".tstructMainBottomFooter .BottomToolbarBar").prepend(customButtons);
+                bottomToolbar.find("#previewReactPageId,#addCssRow,#addJsRow,#addImageRow").remove();
+                bottomToolbar.prepend(customButtons);
             }
             let HPImagePath = $("#hdnAxpertWebDirPath").val() + proj + "\\HTMLPages\\images\\*";
             SetFieldValue("AxpFilePath_hpImages000F1", HPImagePath);
@@ -20624,19 +20842,18 @@ function AxDevStudioHelper(_transid) {
                 SetFieldValue(`${htmlObj.fields.template}`, htmlObj.template.name);
                 UpdateFieldArray(`${htmlObj.fields.template}`, GetFieldsRowNo(`${htmlObj.fields.template}`), htmlObj.template.name, "parent");
                 /*$("#DivFrame3").hide();*/
+                ToggleWizardDc("3", "show");
                 $("#DivFrame3").show();
-                $("#DivFrame3").removeClass('d-none');
                 $("#DivFrame3 .gridIconBtns").addClass('d-none');
                 loadcontentsFromFileReact();
                 htmlCodeMirror.getDoc().setValue($(`#${htmlObj.fields.htmlCm}`).val());
                 htmlObj.template.files.html = htmlObj.template.files.html == "" ? $(`#${htmlObj.fields.htmlCm}`).val() : htmlObj.template.files.html;
-            } else if (recordid == "0" || (recordid != "0" && DCHasDataRows[2].toLowerCase() == "false")) {
-                $("#DivFrame3").hide();
-                $("#DivFrame3").addClass('d-none');
+            } else if (recordid == "0" || (recordid != "0" && !hasReactPageAssets)) {
+                ToggleWizardDc("3", "hide");
             }
             else {
+                ToggleWizardDc("3", "show");
                 $("#DivFrame3").show();
-                $("#DivFrame3").removeClass('d-none');
                 $("#DivFrame3 .gridIconBtns").addClass('d-none');
             }
         }
@@ -20704,47 +20921,162 @@ function AxDevStudioHelper(_transid) {
     } catch (ex) { }
 }
 
-/* save redirection for htmlpages and hyperlinks in iview builder */
-function htmlCustomSaveRedirect() {
-    if (transid == "sect") {
+function trackHtmlPageDeletedImages() {
+    if (typeof Dropzone == "undefined" || Dropzone.prototype.axpDeleteTracked)
+        return;
+    var originalRemoveFile = Dropzone.prototype.removeFile;
+    Dropzone.prototype.axpDeleteTracked = true;
+    Dropzone.prototype.removeFile = function (file) {
+        try {
+            if (!window.axpRestoringFiles && typeof transid != "undefined" && (transid == "sect" || transid == "a__rp") &&
+                /dc3_image/i.test($(this.element).attr("id") || "") && file) {
+                var name = (typeof file.fileName != "undefined" && file.fileName != "" ? file.fileName : file.name) || "";
+                window.htmlPageDeletedImages = window.htmlPageDeletedImages || [];
+                window.htmlPageDeletedImages.push(name);
+            }
+        } catch (ex) { }
+        return originalRemoveFile.apply(this, arguments);
+    };
+}
+
+function getHtmlPageRemovedImages(images) {
+    if (recordid == "0" || !window.htmlPageDeletedImages)
+        return [];
+    var current = {};
+    (images || []).forEach(function (image) {
+        current[image.fileName.toLowerCase()] = true;
+    });
+    $(".formGridRow").find(".dropzone").each(function () {
+        (this.dropzone && this.dropzone.files || []).forEach(function (file) {
+            var name = $.trim(file && file.name || "").replace(/^.*[\\\/]/, "");
+            if (name)
+                current[name.toLowerCase()] = true;
+        });
+    });
+    var removed = [];
+    window.htmlPageDeletedImages.forEach(function (name) {
+        name = $.trim(name || "").replace(/^.*[\\\/]/, "");
+        if (name && !current[name.toLowerCase()] && removed.indexOf(name) < 0)
+            removed.push(name);
+    });
+    return removed;
+}
+
+function getHtmlPageImagePayload() {
+    var pendingImages = [];
+    $(".formGridRow").each(function () {
+        var row = $(this);
+        if ((row.find("[id^='filetype']").val() || "").toLowerCase() != "image")
+            return;
+
+        var dropzoneElement = row.find(".dropzone").filter(function () {
+            return (($(this).attr("id") || "").toLowerCase().indexOf("image") > -1);
+        })[0];
+        var dropzone = dropzoneElement && dropzoneElement.dropzone;
+        if (!dropzone)
+            return;
+
+        var imageNames = $.trim(row.find("input[id^='filename']").val() || "").split(",");
+        var imageIndex = 0;
+        var newFileCount = dropzone.files.filter(function (f) { return f && f.size && typeof f.slice == "function"; }).length;
+        var useTypedNames = newFileCount == 1 || imageNames.length == newFileCount;
+        dropzone.files.forEach(function (file) {
+            if (!file || !file.size || typeof file.slice != "function")
+                return;
+            if (file.status !== Dropzone.SUCCESS) {
+                pendingImages.push(Promise.reject(new Error("Wait for image uploads to finish before publishing.")));
+                return;
+            }
+
+            var fileName = (useTypedNames && $.trim(imageNames[imageIndex] || "")) || file.name;
+            imageIndex++;
+            pendingImages.push(new Promise(function (resolve, reject) {
+                var reader = new FileReader();
+                reader.onload = function () {
+                    var dataUrl = reader.result || "";
+                    var commaIndex = dataUrl.indexOf(",");
+                    if (commaIndex < 0) {
+                        reject(new Error("Unable to read uploaded image."));
+                        return;
+                    }
+                    resolve({
+                        fileName: fileName,
+                        content: dataUrl.substring(commaIndex + 1)
+                    });
+                };
+                reader.onerror = function () {
+                    reject(new Error("Unable to read uploaded image."));
+                };
+                reader.readAsDataURL(file);
+            }));
+        });
+    });
+
+    return Promise.all(pendingImages);
+}
+
+var htmlPageToPublish = null;
+
+function prepareHtmlPageForSave() {
+        htmlPageToPublish = null;
+        var isReactPage = transid == "a__rp";
         var htmlContent = htmlCodeMirror.getValue();
         htmlContent = htmlContent.replace(/&/g, '&amp;');
         var domParser = new DOMParser();
-        var dom = "";
-        if (htmlContent.trim() != "") {
-            dom = domParser.parseFromString(htmlContent, 'text/html');
-        }
-        var cssContents = [], jsContents = [], isNewPage = true;
+        if (htmlContent.trim() == "")
+            throw new Error("HTML is empty..!");
+        var dom = domParser.parseFromString(htmlContent, 'text/html');
+        var cssFileNames = [], cssContents = [], jsFileNames = [], jsContents = [];
         var headTag = dom.getElementsByTagName('head')[0];
         var bodyTag = dom.getElementsByTagName('body')[0];
-        let HtmlDirPath = "../../" + callParentNew("mainProject") + "/HTMLPages/";
+        $(dom).find("link[data-axp-page-asset='true'], script[data-axp-page-asset='true']").remove();
+        if (isReactPage) {
+            $(headTag).find("base[data-axp-react-assets='true']").remove();
+            [
+                { selector: "script[src*='react@'],script[src*='react.development'],script[src*='react.production']", src: "https://unpkg.com/react@18/umd/react.production.min.js" },
+                { selector: "script[src*='react-dom@'],script[src*='react-dom.development'],script[src*='react-dom.production']", src: "https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" },
+                { selector: "script[src*='babel']", src: "https://unpkg.com/@babel/standalone/babel.min.js" }
+            ].forEach(function (runtime) {
+                if (!dom.querySelector(runtime.selector)) {
+                    var runtimeScript = dom.createElement("script");
+                    runtimeScript.setAttribute("src", runtime.src);
+                    headTag.appendChild(runtimeScript);
+                }
+            });
+        }
         $(".formGridRow").each(function () {
-            var fileExt = $(this).find("[id^='filetype']").val().toLowerCase();
-            var fileName = $(this).find("[id^='filename']").val().replace(/ /g, "_") + "_" + pageNo + "." + fileExt;
+            var fileExt = ($(this).find("[id^='filetype']").val() || "").toLowerCase();
+            if (fileExt != "css" && fileExt != "js")
+                return;
+            var assetExt = isReactPage && fileExt == "js" ? "jsx" : fileExt;
+            var fileName = $(this).find("[id^='filename']").val().replace(/ /g, "_") + "." + assetExt;
+            var legacyFileName = $(this).find("[id^='filename']").val().replace(/ /g, "_") + "_" + pageNo + "." + assetExt;
             var content = $(this).find("textarea[id^='css_js_src']").val();
             if (fileExt == "css") {
-                cssFileName.push(fileName);
+                cssFileNames.push(fileName);
                 cssContents.push(content);
 
-                $(headTag).find("link[href*='/" + fileName + "']").remove();
+                $(headTag).find("link[href*='/" + fileName + "'], link[href*='/" + legacyFileName + "']").remove();
 
                 var linkTag = dom.createElement("link");
                 linkTag.setAttribute("type", "text/css");
                 linkTag.setAttribute("rel", "stylesheet");
-                linkTag.setAttribute("href", HtmlDirPath + "Css/" + fileName + "?v=" + (new Date()).getTime());
+                linkTag.setAttribute("href", "Css/" + fileName + "?v=" + (new Date()).getTime());
+                linkTag.setAttribute("data-axp-page-asset", "true");
                 headTag.append("\t");
                 headTag.appendChild(linkTag);
                 headTag.append("\n");
             }
             else if (fileExt == "js") {
-                jsFileName.push(fileName);
+                jsFileNames.push(fileName);
                 jsContents.push(content);
 
-                $(bodyTag).find("script[src*='/" + fileName + "']").remove();
+                $(bodyTag).find("script[src*='/" + fileName + "'], script[src*='/" + legacyFileName + "']").remove();
 
                 var scriptTag = dom.createElement("script");
-                scriptTag.setAttribute("type", "text/javascript");
-                scriptTag.setAttribute("src", HtmlDirPath + "Js/" + fileName + "?v=" + (new Date()).getTime());
+                scriptTag.setAttribute("type", isReactPage ? "text/babel" : "text/javascript");
+                scriptTag.setAttribute("src", "Js/" + fileName + "?v=" + (new Date()).getTime());
+                scriptTag.setAttribute("data-axp-page-asset", "true");
                 bodyTag.append("\t");
                 bodyTag.appendChild(scriptTag);
                 bodyTag.append("\n");
@@ -20752,37 +21084,67 @@ function htmlCustomSaveRedirect() {
         });
 
         htmlContent = dom.documentElement.outerHTML;
+        var editorId = htmlObj.fields.htmlCm;
+        SetFieldValue(editorId, htmlContent);
+        UpdateFieldArray(editorId, GetFieldsRowNo(editorId), htmlContent, "parent", "");
+        htmlPageToPublish = {
+            htmlContent: htmlContent,
+            cssFileName: cssFileNames,
+            cssContents: cssContents,
+            jsFileName: jsFileNames,
+            jsContents: jsContents
+        };
+}
+
+/* save redirection for htmlpages and hyperlinks in iview builder */
+function htmlCustomSaveRedirect() {
+    if (transid == "sect") {
+        var prepared = htmlPageToPublish;
+        if (!prepared)
+            throw new Error("HTML page was not prepared before saving.");
+        var htmlContent = prepared.htmlContent;
+        var cssFileName = prepared.cssFileName, cssContents = prepared.cssContents;
+        var jsFileName = prepared.jsFileName, jsContents = prepared.jsContents;
+        var isNewPage = true;
         pageCaption = GetFieldValue("caption000F1");
         var addToMenu = GetFieldValue("isacoretrans000F1") == "Yes" ? true : false;
         if (recordid != "0") {
             isNewPage = false;
         }
         try {
-            $.ajax({
-                type: "POST",
-                url: "tstruct.aspx/htmlPagePublish",
-                data: JSON.stringify({
-                    htmlContent, cssFileName, cssContents, jsFileName, jsContents, pageCaption, addToMenu, pageNo, isNewPage
-                }),
-                contentType: "application/json; charset=utf-8",
-                dataType: "json",
-                success: function (response) {
-                    if (response.d == "done") {
-                        cssFileName = [], cssContents = [], jsFileName = [], jsContents = [];
-                        SetFormDirty(false);
-                        //if (typeof parent._pageName != "undefined" && parent._pageName.startsWith("tsect&")) {
-                        //    parent.parent.window.location.reload();
-                        //}
-                        parent.parent.window.location.reload();
+            getHtmlPageImagePayload().then(function (images) {
+                $.ajax({
+                    type: "POST",
+                    url: "tstruct.aspx/htmlPagePublish",
+                    data: JSON.stringify({
+                        htmlContent, cssFileName, cssContents, jsFileName, jsContents,
+                        imageFileName: images.map(function (image) { return image.fileName; }),
+                        imageContents: images.map(function (image) { return image.content; }),
+                        removedImageFileName: getHtmlPageRemovedImages(images),
+                        pageCaption, addToMenu, pageNo, isNewPage
+                    }),
+                    contentType: "application/json; charset=utf-8",
+                    dataType: "json",
+                    success: function (response) {
+                        if (response.d == "done") {
+                            cssFileName = [], cssContents = [], jsFileName = [], jsContents = [];
+                            SetFormDirty(false);
+                            //if (typeof parent._pageName != "undefined" && parent._pageName.startsWith("tsect&")) {
+                            //    parent.parent.window.location.reload();
+                            //}
+                            parent.parent.window.location.reload();
+                        }
+                        else {
+                            ShowDialog("error", response.d);
+                            SetFormDirty(false);
+                        }
+                    },
+                    error: function (error) {
+                        ShowDialog("error", "Error occurred while saving..!");
                     }
-                    else {
-                        ShowDialog("error", response.d);
-                        SetFormDirty(false);
-                    }
-                },
-                error: function (error) {
-                    ShowDialog("error", "Error occurred while saving..!");
-                }
+                });
+            }).catch(function (error) {
+                ShowDialog("error", error.message || "Unable to prepare uploaded images.");
             });
         }
         catch (e) {
@@ -20793,63 +21155,28 @@ function htmlCustomSaveRedirect() {
 
 function htmlCustomSaveRedirectReact() {
     if (transid == "a__rp") {
-        var htmlContent = htmlCodeMirror.getValue();
-        htmlContent = htmlContent.replace(/&/g, '&amp;');
-        var domParser = new DOMParser();
-        var dom = "";
-        if (htmlContent.trim() != "") {
-            dom = domParser.parseFromString(htmlContent, 'text/html');
-        }
-        var cssContents = [], jsContents = [], isNewPage = true;
-        var headTag = dom.getElementsByTagName('head')[0];
-        var bodyTag = dom.getElementsByTagName('body')[0];
-        let HtmlDirPath = "../../ReactPages/" + callParentNew("mainProject") + "/";
-        $(".formGridRow").each(function () {
-            var fileExt = $(this).find("[id^='filetype']").val().toLowerCase();
-            var content = $(this).find("textarea[id^='css_js_src']").val();
-            if (fileExt == "css") {
-                var fileName = $(this).find("[id^='filename']").val().replace(/ /g, "_") + "_" + pageNo + "." + fileExt;
-                cssFileName.push(fileName);
-                cssContents.push(content);
-
-                $(headTag).find("link[href*='/" + fileName + "']").remove();
-
-                var linkTag = dom.createElement("link");
-                linkTag.setAttribute("type", "text/css");
-                linkTag.setAttribute("rel", "stylesheet");
-                linkTag.setAttribute("href", HtmlDirPath + "Css/" + fileName + "?v=" + (new Date()).getTime());
-                headTag.append("\t");
-                headTag.appendChild(linkTag);
-                headTag.append("\n");
-            }
-            else if (fileExt == "js") {
-                var fileName = $(this).find("[id^='filename']").val().replace(/ /g, "_") + "_" + pageNo + ".jsx";
-                jsFileName.push(fileName);
-                jsContents.push(content);
-
-                $(bodyTag).find("script[src*='/" + fileName + "']").remove();
-
-                var scriptTag = dom.createElement("script");
-                scriptTag.setAttribute("type", "text/babel");
-                scriptTag.setAttribute("src", HtmlDirPath + "Js/" + fileName + "?v=" + (new Date()).getTime());
-                bodyTag.append("\t");
-                bodyTag.appendChild(scriptTag);
-                bodyTag.append("\n");
-            }
-        });
-
-        htmlContent = dom.documentElement.outerHTML;
+        var prepared = htmlPageToPublish;
+        if (!prepared)
+            throw new Error("HTML page was not prepared before saving.");
+        var htmlContent = prepared.htmlContent;
+        var cssFileName = prepared.cssFileName, cssContents = prepared.cssContents;
+        var jsFileName = prepared.jsFileName, jsContents = prepared.jsContents;
+        var isNewPage = true;
         pageCaption = GetFieldValue("caption000F1");
         var addToMenu = GetFieldValue("isacoretrans000F1") == "Yes" ? true : false;
         if (recordid != "0") {
             isNewPage = false;
         }
-        try {
+        getHtmlPageImagePayload().then(function (images) {
             $.ajax({
                 type: "POST",
                 url: "tstruct.aspx/reactPagePublish",
                 data: JSON.stringify({
-                    htmlContent, cssFileName, cssContents, jsFileName, jsContents, pageCaption, addToMenu, pageNo, isNewPage
+                    htmlContent, cssFileName, cssContents, jsFileName, jsContents,
+                    imageFileName: images.map(function (image) { return image.fileName; }),
+                    imageContents: images.map(function (image) { return image.content; }),
+                    removedImageFileName: getHtmlPageRemovedImages(images),
+                    pageCaption, addToMenu, pageNo, isNewPage
                 }),
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
@@ -20871,10 +21198,9 @@ function htmlCustomSaveRedirectReact() {
                     ShowDialog("error", "Error occurred while saving..!");
                 }
             });
-        }
-        catch (e) {
-            ShowDialog("error", "Exception occurred while saving");
-        }
+        }).catch(function (error) {
+            ShowDialog("error", error.message || "Unable to prepare uploaded images.");
+        });
     }
 }
 /* delete redirection for htmlpages and hyperlinks in iview builder */

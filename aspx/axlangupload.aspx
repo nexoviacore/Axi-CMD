@@ -1,4 +1,4 @@
-﻿<%@ Page Language="C#" AutoEventWireup="true" CodeFile="axlangupload.aspx.cs" Inherits="aspx_axlangupload" %>
+<%@ Page Language="C#" AutoEventWireup="true" CodeFile="axlangupload.aspx.cs" Inherits="aspx_axlangupload" %>
 
 <!DOCTYPE html>
 
@@ -31,7 +31,7 @@
     <%--custom alerts end--%>
     <script src="../Js/gen.min.js?v=13" type="text/javascript"></script>
     <script src="../Js/common.min.js?v=167" type="text/javascript"></script>
-    <script src="../Js/tstruct.min.js?v=707" type="text/javascript"></script>
+    <script src="../Js/tstruct.min.js?v=721" type="text/javascript"></script>
 
     <script src="../Js/axlangupload.min.js?v=9" type="text/javascript"></script>
 

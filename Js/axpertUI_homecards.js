@@ -59,6 +59,108 @@
             .replace(/>/g, "&gt;");
     }
 
+    function axIsHomeCardVisible(value, cardId) {
+        if (typeof value === "boolean") {
+            return value;
+        }
+        if (typeof value === "number") {
+            return value !== 0;
+        }
+        if (typeof value === "string") {
+            var normalizedValue = value.trim().toLowerCase();
+            if (["false", "0", "no", "off", "hidden"].indexOf(normalizedValue) !== -1) {
+                return false;
+            }
+            if (["true", "1", "yes", "on", "visible"].indexOf(normalizedValue) !== -1) {
+                return true;
+            }
+            if (normalizedValue === "") {
+                return true;
+            }
+        } else if (value == null) {
+            return true;
+        }
+
+        console.error("Invalid home card visibility value; hiding card:", cardId, value);
+        return false;
+    }
+
+    function axBindHomeCardEventHandlers(root) {
+        var elements = [];
+        if (root.nodeType === 1) {
+            elements.push(root);
+        }
+        if (root.querySelectorAll) {
+            elements = elements.concat(Array.prototype.slice.call(root.querySelectorAll("*")));
+        }
+
+        elements.forEach(function (element) {
+            Array.prototype.slice.call(element.attributes || [])
+                .filter(function (attribute) { return /^on/i.test(attribute.name); })
+                .forEach(function (attribute) {
+                    var eventName = attribute.name.slice(2).toLowerCase();
+                    var handlerCode = attribute.value;
+                    element.removeAttribute(attribute.name);
+                    element.addEventListener(eventName, function (event) {
+                        try {
+                            var result = new Function("event", handlerCode).call(element, event);
+                            if (element.tagName === "A" && element.getAttribute("href") === "#") {
+                                event.preventDefault();
+                            }
+                            if (result === false) {
+                                event.preventDefault();
+                                event.stopPropagation();
+                            }
+                        } catch (error) {
+                            console.error("Home card event handler failed:", error);
+                        }
+                    }, eventName === "error" ? { once: true } : false);
+                });
+        });
+    }
+
+    function axWatchHomeCardEventHandlers() {
+        var cardsWrapper = document.querySelector(".cardsPageWrapper");
+        if (!cardsWrapper || cardsWrapper.__axHomeCardEventObserver || typeof MutationObserver === "undefined") {
+            return;
+        }
+
+        var observer = new MutationObserver(function (mutations) {
+            mutations.forEach(function (mutation) {
+                Array.prototype.forEach.call(mutation.addedNodes, function (node) {
+                    if (node.nodeType === 1 || node.nodeType === 11) {
+                        axBindHomeCardEventHandlers(node);
+                    }
+                });
+            });
+        });
+        observer.observe(cardsWrapper, { childList: true, subtree: true });
+        cardsWrapper.__axHomeCardEventObserver = observer;
+    }
+
+    function axExecuteHomeCardScripts(scripts) {
+        var nonceSource = document.querySelector("script[nonce]");
+        var nonce = nonceSource && (nonceSource.nonce || nonceSource.getAttribute("nonce"));
+
+        scripts.forEach(function (sourceScript) {
+            var script = document.createElement("script");
+            Array.prototype.forEach.call(sourceScript.attributes, function (attribute) {
+                if (attribute.name.toLowerCase() !== "nonce" && !/^on/i.test(attribute.name)) {
+                    script.setAttribute(attribute.name, attribute.value);
+                }
+            });
+            if (nonce) {
+                script.nonce = nonce;
+            }
+            if (script.hasAttribute("src")) {
+                script.async = false;
+            } else {
+                script.textContent = sourceScript.textContent;
+            }
+            (document.head || document.documentElement).appendChild(script);
+        });
+    }
+
     function axpertUI() {
         options = {
             leftSideBar: {
@@ -1177,7 +1279,6 @@
                 if (_this.options.cards.length > 0) {
                     _this.options.cards = _.values(_.merge(_.keyBy(_this.options.cards, 'axp_cardsid'), _.keyBy(_this.options.design, 'axp_cardsid'))).map((card => {
                         if (card["cardtype"]) {
-                            typeof card["visible"] != "undefined" ? delete card.visible : "";
                             return card;
                         } else {
                             return false;
@@ -1218,9 +1319,7 @@
 
                         let cardId = card["axp_cardsid"];
 
-                        let design = _this.options.design.filter((dsign) => dsign.axp_cardsid == cardId)[0];
-
-                        let cardVisible = design && typeof design["visible"] != "undefined" ? JSON.parse(design["visible"]) : true;
+                        let cardVisible = axIsHomeCardVisible(card["visible"], cardId);
 
                         $(_this.options.staging.cardsFrame.cardsDesigner).append(`
                         <li class="d-flex list-group-item ui-state-default">
@@ -2413,11 +2512,50 @@
             _appendHTMLCardData(cardElement, card, shadowDomEle, objCardHTML, cardHTML) {
                 let _this = this;
 
-                if (objCardHTML.data("shadowDom") === false || objCardHTML.data("shadowdom") === false) {
-                    // old code
-                    // $(shadowDomEle).append(cardHTML);
-                    // new code: the page CSP (mainnew.aspx) only runs scripts that carry its nonce, so the card's own <script> tags get it
-                    $(shadowDomEle).append(_this._addCspNonce(cardHTML));
+                let useShadowDom = objCardHTML.data("shadowDom") !== false && objCardHTML.data("shadowdom") !== false;
+                let cardTemplate = document.createElement("template");
+                cardTemplate.innerHTML = cardHTML;
+                let cardContent = cardTemplate.content;
+                let hasNewsCard = cardContent.querySelector(".eventsContainer") != null;
+                let hasBannerCard = cardContent.querySelector(".Dashboard_Slider, #Dashboard_Slider") != null;
+
+                if (hasNewsCard || hasBannerCard) {
+                    let calendarActions = Array.from(cardContent.querySelectorAll(".card-toolbar a[onclick]"))
+                        .filter(action => /LoadIframe\(['"]processflow\.aspx\?calendar=t['"]\)/.test(action.getAttribute("onclick")));
+
+                    cardContent.querySelectorAll("script:not([src])").forEach(script => script.remove());
+                    cardContent.querySelectorAll("*").forEach(element => {
+                        Array.from(element.attributes)
+                            .filter(attribute => /^on/i.test(attribute.name))
+                            .forEach(attribute => element.removeAttribute(attribute.name));
+                    });
+
+                    let cardRoot = shadowDomEle;
+                    if (useShadowDom) {
+                        cardRoot = shadowDomEle.attachShadow({ mode: "open" });
+                        card.shadow = cardRoot;
+                    }
+                    cardRoot.appendChild(cardContent);
+
+                    calendarActions.forEach(action => {
+                        action.addEventListener("click", event => {
+                            event.preventDefault();
+                            if (typeof window.LoadIframe === "function") {
+                                window.LoadIframe("processflow.aspx?calendar=t");
+                            } else {
+                                console.error("News card calendar action could not run: LoadIframe is unavailable.");
+                            }
+                        });
+                    });
+
+                    _this._initializeDynamicHomeCards(cardRoot, card, hasNewsCard, hasBannerCard);
+                } else if (!useShadowDom) {
+                    let cardScripts = Array.from(cardContent.querySelectorAll("script"));
+                    cardScripts.forEach(script => script.remove());
+                    axBindHomeCardEventHandlers(cardContent);
+                    axWatchHomeCardEventHandlers();
+                    shadowDomEle.appendChild(cardContent);
+                    axExecuteHomeCardScripts(cardScripts);
                 } else {
                     var shadowAtt = shadowDomEle.attachShadow({ mode: 'open' });
                     card.shadow = shadowAtt;
@@ -2425,13 +2563,185 @@
                     shadowAtt.innerHTML = cardHTML;
                 }
             },
-            // new code: adds the page's CSP nonce to every <script> tag of a card's HTML that has none, so the card's
-            // inline script is allowed to run. Without a nonce on the page the HTML is returned as it is.
-            _addCspNonce(html) {
-                var nonce = (document.querySelector("script[nonce]") || {}).nonce || "";
-                if (!nonce || typeof html != "string")
-                    return html;
-                return html.replace(/<script(?![^>]*\snonce=)/gi, '<script nonce="' + nonce + '"');
+            _initializeDynamicHomeCards(cardRoot, card, hasNewsCard, hasBannerCard) {
+                let cardData = this.cardsData && this.cardsData[card.cardname];
+                if (!Array.isArray(cardData)) {
+                    console.error("Custom home card data must be an array:", card.cardname, cardData);
+                    return;
+                }
+
+                if (hasNewsCard) {
+                    cardRoot.querySelectorAll(".eventsContainer").forEach(container => {
+                        if (container.hasAttribute("data-ax-card-rendered")) return;
+                        container.setAttribute("data-ax-card-rendered", "true");
+
+                        let cardBody = container.parentElement;
+                        let placeholder = cardBody.querySelector(".placeholder-content");
+                        let emptyMessage = cardBody.querySelector(".Empty-card-msg");
+                        let toolbarAction = cardRoot.querySelector(".card-toolbar a");
+
+                        if (toolbarAction && toolbarAction.getAttribute("href") === "#") {
+                            toolbarAction.addEventListener("click", event => event.preventDefault());
+                        }
+
+                        if (cardData.length === 0) {
+                            if (placeholder) placeholder.classList.add("d-none");
+                            container.classList.add("d-none");
+                            if (emptyMessage) emptyMessage.classList.remove("d-none");
+                            return;
+                        }
+
+                        if (placeholder) placeholder.classList.add("d-none");
+                        if (emptyMessage) emptyMessage.classList.add("d-none");
+                        container.classList.remove("d-none");
+
+                        cardData.forEach(item => {
+                            let eventCard = document.createElement("div");
+                            eventCard.className = "col-lg-12 Events-items";
+                            let eventWrapper = document.createElement("div");
+                            eventWrapper.className = "card";
+                            let row = document.createElement("div");
+                            row.className = "row no-gutters align-items-center";
+                            let imageColumn = document.createElement("div");
+                            imageColumn.className = "col-md-3";
+                            let image = document.createElement("img");
+                            image.className = "card-img img-fluid";
+                            image.height = 100;
+                            image.width = 100;
+                            image.alt = "Card image";
+
+                            let imagePath = item.image;
+                            if (imagePath) {
+                                imagePath = imagePath.replace("$APP_NAME$", window.top.mainProject);
+                                if (item.modifiedon) {
+                                    imagePath += "?v=" + item.modifiedon.replace(/[ T-]/g, "");
+                                }
+                            } else {
+                                imagePath = "images/NotificationIcons/Announcement.png";
+                            }
+                            image.src = "../" + imagePath;
+                            imageColumn.appendChild(image);
+
+                            let contentColumn = document.createElement("div");
+                            contentColumn.className = "col-md-9";
+                            let content = document.createElement("div");
+                            content.className = "card-body";
+                            let title = document.createElement("h5");
+                            title.className = "card-title";
+                            let link = document.createElement("a");
+                            link.href = "#";
+                            link.className = "text-decoration-none";
+                            link.textContent = item.title || "";
+                            link.addEventListener("click", event => {
+                                event.preventDefault();
+                                if (typeof window.navigateToUrl === "function") {
+                                    window.navigateToUrl(item.link);
+                                } else {
+                                    console.error("News card link could not run: navigateToUrl is unavailable.");
+                                }
+                            });
+                            title.appendChild(link);
+
+                            let subtitle = document.createElement("p");
+                            subtitle.className = "card-text";
+                            subtitle.textContent = item.subtitle || "";
+                            let updated = document.createElement("p");
+                            updated.className = "card-text";
+                            let updatedText = document.createElement("small");
+                            updatedText.className = "text-muted";
+                            let eventDate = new Date(item.modifiedon);
+                            if (!Number.isNaN(eventDate.getTime())) {
+                                let seconds = Math.max(0, Math.floor((Date.now() - eventDate.getTime()) / 1000));
+                                let minutes = Math.floor(seconds / 60);
+                                let hours = Math.floor(minutes / 60);
+                                let days = Math.floor(hours / 24);
+                                let weeks = Math.floor(days / 7);
+                                let months = Math.floor(days / 30);
+                                let elapsed = seconds < 60 ? "just now" :
+                                    minutes < 60 ? `${minutes} min${minutes === 1 ? "" : "s"} ago` :
+                                    hours < 24 ? `${hours} hour${hours === 1 ? "" : "s"} ago` :
+                                    days < 7 ? `${days} day${days === 1 ? "" : "s"} ago` :
+                                    weeks < 4 ? `${weeks} week${weeks === 1 ? "" : "s"} ago` :
+                                    `${months} month${months === 1 ? "" : "s"} ago`;
+                                updatedText.textContent = "Last updated " + elapsed;
+                            }
+                            updated.appendChild(updatedText);
+                            content.append(title, subtitle, updated);
+                            contentColumn.appendChild(content);
+                            row.append(imageColumn, contentColumn);
+                            eventWrapper.appendChild(row);
+                            eventCard.appendChild(eventWrapper);
+                            container.appendChild(eventCard);
+                        });
+                    });
+                }
+
+                if (hasBannerCard) {
+                    cardRoot.querySelectorAll(".Dashboard_Slider, #Dashboard_Slider").forEach(container => {
+                        if (container.hasAttribute("data-ax-card-rendered")) return;
+                        container.setAttribute("data-ax-card-rendered", "true");
+                        if (cardData.length === 0) return;
+
+                        let carouselId;
+                        do {
+                            this._bannerCardId = (this._bannerCardId || 0) + 1;
+                            carouselId = `ax-home-banner-${Date.now()}-${this._bannerCardId}`;
+                        } while (document.getElementById(carouselId));
+                        container.id = carouselId;
+                        container.classList.add("Dashboard_Slider");
+
+                        let heading = document.createElement("div");
+                        heading.className = "d-flex flex-stack align-items-center flex-wrap";
+                        let title = document.createElement("h4");
+                        title.className = "SliderHeading";
+                        title.textContent = window.top.mainProject || card.cardname;
+                        heading.appendChild(title);
+
+                        let indicators = document.createElement("ol");
+                        indicators.className = "p-0 m-0 carousel-indicators carousel-indicators-dots";
+                        heading.appendChild(indicators);
+
+                        let inner = document.createElement("div");
+                        inner.className = "carousel-inner pt-6";
+                        cardData.forEach((item, index) => {
+                            let indicator = document.createElement("li");
+                            indicator.className = index === 0 ? "ms-1 active" : "ms-1";
+                            indicator.setAttribute("data-bs-target", "#" + carouselId);
+                            indicator.setAttribute("data-bs-slide-to", index);
+                            if (index === 0) indicator.setAttribute("aria-current", "true");
+                            indicators.appendChild(indicator);
+
+                            let slide = document.createElement("div");
+                            slide.className = index === 0 ? "carousel-item active" : "carousel-item";
+                            let wrapper = document.createElement("div");
+                            wrapper.className = "carousel-wrapper";
+                            let content = document.createElement("div");
+                            content.className = "d-flex flex-column flex-grow-1";
+                            let slideTitle = document.createElement("a");
+                            slideTitle.href = "#";
+                            slideTitle.className = "Slider-Title border-bottom";
+                            slideTitle.textContent = item.title || "";
+                            slideTitle.addEventListener("click", event => event.preventDefault());
+                            let description = document.createElement("p");
+                            description.className = "text-gray-600 fs-6 fw-semibold pt-3 mb-0";
+                            description.textContent = [item.subtitle, item.time].filter(Boolean).join(" - ");
+                            content.append(slideTitle, description);
+                            wrapper.appendChild(content);
+                            wrapper.appendChild(document.createElement("div")).className = "d-flex flex-stack pt-8";
+                            slide.appendChild(wrapper);
+                            inner.appendChild(slide);
+                        });
+
+                        container.replaceChildren(heading, inner);
+                        if (window.bootstrap && window.bootstrap.Carousel) {
+                            let carousel = window.bootstrap.Carousel.getInstance(container) ||
+                                new window.bootstrap.Carousel(container, { interval: 8000 });
+                            carousel.cycle();
+                        } else {
+                            console.error("Banner card carousel could not start: Bootstrap Carousel is unavailable.");
+                        }
+                    });
+                }
             },
             _getDateAndFormatBasedOnCulture(dateStr) {
                 if (dateStr != "") {

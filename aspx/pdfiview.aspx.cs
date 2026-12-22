@@ -116,8 +116,6 @@ public partial class pdfiview : System.Web.UI.Page
                 if (ivtype == null & Session["ivtype"] != null/* TODO Change to default(_) if this is not a reference type */ )
                     ivtype = Session["ivtype"].ToString();
 
-                objIview = (IviewData)Session[Ikey];
-                objIview.ReportHdrs = new ArrayList();
                 ViewState["ivtype"] = ivtype;
                 ViewState["params"] = paramVal;
                 proj = Session["project"].ToString();
@@ -147,6 +145,8 @@ public partial class pdfiview : System.Web.UI.Page
                 typeIvOrLv = ViewState["typeIvOrLv"].ToString();
                 curRecord = ViewState["curRecord"].ToString();
             }
+            objIview = (IviewData)Session[Ikey];
+            objIview.ReportHdrs = new ArrayList();
             string str = GetPDF();
             Response.Buffer = true;
             Response.Clear();
@@ -274,6 +274,72 @@ public partial class pdfiview : System.Web.UI.Page
         return (xmlstr);
     }
 
+    private static string GetCachedIviewData(IviewData iview)
+    {
+        if (iview == null)
+            throw new InvalidOperationException("IView export session data is missing.");
+        if (string.IsNullOrWhiteSpace(iview.ivDataRes) ||
+            string.IsNullOrWhiteSpace(iview.reportHF) ||
+            string.IsNullOrWhiteSpace(iview.headerJSON))
+            return null;
+
+        string[] pages = iview.ivDataRes.Split(new[] { "♦♠♦" }, StringSplitOptions.RemoveEmptyEntries);
+        JArray rows = new JArray();
+        JToken grandTotal = null;
+        foreach (string page in pages)
+        {
+            string pageJson = page.Trim();
+            int terminatorIndex = pageJson.IndexOf("#$♥#", StringComparison.Ordinal);
+            if (terminatorIndex >= 0)
+                pageJson = pageJson.Substring(0, terminatorIndex);
+
+            JObject pageObject = JObject.Parse(pageJson);
+            JObject pageData = pageObject["data"] as JObject;
+            if (pageData == null)
+                throw new InvalidOperationException("IView export data does not contain a data object.");
+            JToken pageRows = pageData["row"];
+            if (pageRows != null && pageRows.Type != JTokenType.Array)
+                throw new InvalidOperationException("IView export rows are not an array.");
+            JToken actualRows = pageObject.SelectToken("actualrows.actualrows");
+            if (actualRows != null && actualRows.ToString() == "0")
+                continue;
+            if (pageRows != null)
+            {
+                foreach (JToken row in pageRows)
+                {
+                    JObject rowObject = row as JObject;
+                    if (rowObject != null && string.Equals((string)rowObject["axrowtype"], "gtot", StringComparison.OrdinalIgnoreCase))
+                        grandTotal = row.DeepClone();
+                    else
+                    {
+                        JToken clonedRow = row.DeepClone();
+                        JObject clonedObject = clonedRow as JObject;
+                        if (clonedObject != null && clonedObject.Property("rowno") != null)
+                            clonedObject["rowno"] = (rows.Count + 1).ToString(CultureInfo.InvariantCulture);
+                        rows.Add(clonedRow);
+                    }
+                }
+            }
+        }
+        if (pages.Length == 0)
+            return null;
+        if (grandTotal != null)
+        {
+            JObject totalRow = grandTotal as JObject;
+            if (totalRow != null && totalRow.Property("rowno") != null)
+                totalRow["rowno"] = (rows.Count + 1).ToString(CultureInfo.InvariantCulture);
+            rows.Add(grandTotal);
+        }
+
+        JObject data = new JObject();
+        data["reporthf"] = JObject.Parse(iview.reportHF);
+        data["headrow"] = JObject.Parse(iview.headerJSON);
+        data["row"] = rows;
+        JObject result = new JObject();
+        result["data"] = data;
+        return result.ToString(Newtonsoft.Json.Formatting.None);
+    }
+
     private string GetPDF()
     {
         string isList;
@@ -290,82 +356,90 @@ public partial class pdfiview : System.Web.UI.Page
             hiddenColumnSet = new HashSet<string>(smartViewSettings.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
         }
 
-        string sortCol = string.Empty;
-        string sortOrd = string.Empty;
-        string filterCol = string.Empty;
-        string filterColVal = string.Empty;
-        string filterValue1 = string.Empty;
-        string filterOpr = string.Empty;
-
-        if (Session["sOrder"] != null/* TODO Change to default(_) if this is not a reference type */ )
+        string ires = GetCachedIviewData(objIview);
+        if (string.IsNullOrWhiteSpace(ires))
         {
-            if (Session["sOrder"].ToString() != "")
-                sortOrd = Session["sOrder"].ToString();
-        }
+            //Old code
+            //string sortCol = string.Empty;
+            //string sortOrd = string.Empty;
+            //string filterCol = string.Empty;
+            //string filterColVal = string.Empty;
+            //string filterValue1 = string.Empty;
+            //string filterOpr = string.Empty;
 
-        if (Session["sColumn"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (Session["sColumn"].ToString() != "")
-                sortCol = Session["sColumn"].ToString();
-        }
+            //if (Session["sOrder"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            //{
+            //    if (Session["sOrder"].ToString() != "")
+            //        sortOrd = Session["sOrder"].ToString();
+            //}
 
-        if (Session["fcolopr"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (Session["fcolopr"].ToString() != "")
-                filterOpr = Session["fcolopr"].ToString();
-        }
+            //if (Session["sColumn"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            //{
+            //    if (Session["sColumn"].ToString() != "")
+            //        sortCol = Session["sColumn"].ToString();
+            //}
 
-        if (Session["fCol"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (Session["fCol"].ToString() != "")
-                filterCol = Session["fCol"].ToString();
-        }
+            //if (Session["fcolopr"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            //{
+            //    if (Session["fcolopr"].ToString() != "")
+            //        filterOpr = Session["fcolopr"].ToString();
+            //}
 
-        if (Session["fColVal"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (Session["fColVal"].ToString() != "")
-                filterColVal = Session["fColVal"].ToString();
-        }
+            //if (Session["fCol"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            //{
+            //    if (Session["fCol"].ToString() != "")
+            //        filterCol = Session["fCol"].ToString();
+            //}
 
-        if (Session["fColVal2"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (Session["fColVal2"].ToString() != "")
-                filterValue1 = Session["fColVal2"].ToString();
-        }
+            //if (Session["fColVal"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            //{
+            //    if (Session["fColVal"].ToString() != "")
+            //        filterColVal = Session["fColVal"].ToString();
+            //}
 
-        string fileName = "GetLView" + iname;
-        string errorLog = logobj.CreateLog("GetLView.", sid, fileName, "new");
-        string custXML = string.Empty;
-        string iXml;
-        string _thisList = string.Empty;
-        if (typeIvOrLv == "true")
-            _thisList = " purpose=\"list\" ";
-        if (curRecord == "")
-            iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='0' firsttime='yes' sorder='" + sortOrd + "' scol='" + sortCol + "' fcolopr='" + filterOpr + "' fcolnm='" + filterCol + "' fcolval1='" + filterColVal + "' fcolval2='" + filterValue1 + "'><params> ";
-        else
-            iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='1' pagesize='" + curRecord + "' firsttime='yes' sqlpagination='true' getrowcount='false' gettotalrows='false' smartview='true'><params> ";
-        iXml = iXml + paramXml;
-        iXml = iXml + "</params>";
-        iXml = iXml + Session["axApps"].ToString() + Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</root>";
+            //if (Session["fColVal2"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            //{
+            //    if (Session["fColVal2"].ToString() != "")
+            //        filterValue1 = Session["fColVal2"].ToString();
+            //}
 
-        string ires = string.Empty;
-        ASBExt.WebServiceExt objWebServiceExt = new ASBExt.WebServiceExt();
-        try
-        {
-            objIview.requestJSON = true;
-            ires = objWebServiceExt.CallGetIViewWS(iname, iXml, "", objIview);
-            if (ires != null)
-            {
-                ires = ires.Split('♠')[1];
+            //string fileName = "GetLView" + iname;
+            //string errorLog = logobj.CreateLog("GetLView.", sid, fileName, "new");
+            //string custXML = string.Empty;
+            //string iXml;
+            //string _thisList = string.Empty;
+            //if (typeIvOrLv == "true")
+            //    _thisList = " purpose=\"list\" ";
+            //if (curRecord == "")
+            //    iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='0' firsttime='yes' sorder='" + sortOrd + "' scol='" + sortCol + "' fcolopr='" + filterOpr + "' fcolnm='" + filterCol + "' fcolval1='" + filterColVal + "' fcolval2='" + filterValue1 + "'><params> ";
+            //else
+            //    iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='1' pagesize='" + curRecord + "' firsttime='yes' sqlpagination='true' getrowcount='false' gettotalrows='false' smartview='true'><params> ";
+            //iXml = iXml + paramXml;
+            //iXml = iXml + "</params>";
+            //iXml = iXml + Session["axApps"].ToString() + Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</root>";
 
-                if (ires.StartsWith("<"))
-                    ires = util.ReplaceFirstOccurrence(ires, "#$#", "#$♥#");
-                string[] resultSplitter = ires.Split(new[] { "#$♥#" }, StringSplitOptions.None);
-                ires = resultSplitter[0];
-            }
-        }
-        catch (Exception Ex)
-        {
+            //ires = string.Empty;
+            //ASBExt.WebServiceExt objWebServiceExt = new ASBExt.WebServiceExt();
+            //try
+            //{
+            //    objIview.requestJSON = true;
+            //    ires = objWebServiceExt.CallGetIViewWS(iname, iXml, "", objIview);
+            //    if (ires != null)
+            //    {
+            //        ires = ires.Split('♠')[1];
+
+            //        if (ires.StartsWith("<"))
+            //            ires = util.ReplaceFirstOccurrence(ires, "#$#", "#$♥#");
+            //        string[] resultSplitter = ires.Split(new[] { "#$♥#" }, StringSplitOptions.None);
+            //        ires = resultSplitter[0];
+            //    }
+            //}
+            //catch (Exception Ex)
+            //{
+            //    logobj.CreateLog("Error getting IView data: " + Ex.Message, sid, fileName, "");
+            //    throw;
+            //}
+
         }
 
         string strErrMsg = string.Empty;
@@ -1429,90 +1503,98 @@ public partial class pdfiview : System.Web.UI.Page
             }
         }
 
-        string sortCol = string.Empty;
-        string sortOrd = string.Empty;
-        string filterCol = string.Empty;
-        string filterColVal = string.Empty;
-        string filterValue1 = string.Empty;
-        string filterOpr = string.Empty;
-
         HashSet<string> hiddenColumnSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         if (!string.IsNullOrEmpty(smartViewSettings))
         {
             hiddenColumnSet = new HashSet<string>(smartViewSettings.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
         }
 
-        if (HttpContext.Current.Session["sOrder"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (HttpContext.Current.Session["sOrder"].ToString() != "")
-                sortOrd = HttpContext.Current.Session["sOrder"].ToString();
-        }
-
-        if (HttpContext.Current.Session["sColumn"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (HttpContext.Current.Session["sColumn"].ToString() != "")
-                sortCol = HttpContext.Current.Session["sColumn"].ToString();
-        }
-
-        if (HttpContext.Current.Session["fcolopr"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (HttpContext.Current.Session["fcolopr"].ToString() != "")
-                filterOpr = HttpContext.Current.Session["fcolopr"].ToString();
-        }
-
-        if (HttpContext.Current.Session["fCol"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (HttpContext.Current.Session["fCol"].ToString() != "")
-                filterCol = HttpContext.Current.Session["fCol"].ToString();
-        }
-
-        if (HttpContext.Current.Session["fColVal"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (HttpContext.Current.Session["fColVal"].ToString() != "")
-                filterColVal = HttpContext.Current.Session["fColVal"].ToString();
-        }
-
-        if (HttpContext.Current.Session["fColVal2"] != null/* TODO Change to default(_) if this is not a reference type */ )
-        {
-            if (HttpContext.Current.Session["fColVal2"].ToString() != "")
-                filterValue1 = HttpContext.Current.Session["fColVal2"].ToString();
-        }
-        string iname = ivname;
-        string fileName = "GetLView" + ivname;
-        LogFile.Log logobj = new LogFile.Log();
         string sid = HttpContext.Current.Session["nsessionid"].ToString();
-        string errorLog = logobj.CreateLog("GetLView.", sid, fileName, "new");
-        string custXML = string.Empty;
-        string iXml;
-        string _thisList = string.Empty;
-        if (_typeIvOrLv == "true")
-            _thisList = " purpose=\"list\" ";
-        if (_curRecord == "")
-            iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='0' firsttime='yes' sorder='" + sortOrd + "' scol='" + sortCol + "' fcolopr='" + filterOpr + "' fcolnm='" + filterCol + "' fcolval1='" + filterColVal + "' fcolval2='" + filterValue1 + "'><params> ";
-        else
-            iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='1' pagesize='" + _curRecord + "' firsttime='yes' sqlpagination='true' getrowcount='false' gettotalrows='false' smartview='true'><params> ";
-        iXml = iXml + paramXml;
-        iXml = iXml + "</params>";
-        iXml = iXml + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</root>";
 
-        string ires = string.Empty;
-        ASBExt.WebServiceExt objWebServiceExt = new ASBExt.WebServiceExt();
-        try
+        string ires = GetCachedIviewData(objIview);
+        if (string.IsNullOrWhiteSpace(ires))
         {
-            objIview.requestJSON = true;
-            ires = objWebServiceExt.CallGetIViewWS(iname, iXml, "", objIview);
-            if (ires != null)
+            string sortCol = string.Empty;
+            string sortOrd = string.Empty;
+            string filterCol = string.Empty;
+            string filterColVal = string.Empty;
+            string filterValue1 = string.Empty;
+            string filterOpr = string.Empty;
+
+            if (HttpContext.Current.Session["sOrder"] != null/* TODO Change to default(_) if this is not a reference type */ )
             {
-                ires = ires.Split('♠')[1];
-
-                if (ires.StartsWith("<"))
-                    ires = util.ReplaceFirstOccurrence(ires, "#$#", "#$♥#");
-                string[] resultSplitter = ires.Split(new[] { "#$♥#" }, StringSplitOptions.None);
-                ires = resultSplitter[0];
+                if (HttpContext.Current.Session["sOrder"].ToString() != "")
+                    sortOrd = HttpContext.Current.Session["sOrder"].ToString();
             }
-        }
-        catch (Exception Ex)
-        {
+
+            if (HttpContext.Current.Session["sColumn"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            {
+                if (HttpContext.Current.Session["sColumn"].ToString() != "")
+                    sortCol = HttpContext.Current.Session["sColumn"].ToString();
+            }
+
+            if (HttpContext.Current.Session["fcolopr"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            {
+                if (HttpContext.Current.Session["fcolopr"].ToString() != "")
+                    filterOpr = HttpContext.Current.Session["fcolopr"].ToString();
+            }
+
+            if (HttpContext.Current.Session["fCol"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            {
+                if (HttpContext.Current.Session["fCol"].ToString() != "")
+                    filterCol = HttpContext.Current.Session["fCol"].ToString();
+            }
+
+            if (HttpContext.Current.Session["fColVal"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            {
+                if (HttpContext.Current.Session["fColVal"].ToString() != "")
+                    filterColVal = HttpContext.Current.Session["fColVal"].ToString();
+            }
+
+            if (HttpContext.Current.Session["fColVal2"] != null/* TODO Change to default(_) if this is not a reference type */ )
+            {
+                if (HttpContext.Current.Session["fColVal2"].ToString() != "")
+                    filterValue1 = HttpContext.Current.Session["fColVal2"].ToString();
+            }
+            string iname = ivname;
+            string fileName = "GetLView" + ivname;
+            LogFile.Log logobj = new LogFile.Log();
+            string errorLog = logobj.CreateLog("GetLView.", sid, fileName, "new");
+            string custXML = string.Empty;
+            string iXml;
+            string _thisList = string.Empty;
+            if (_typeIvOrLv == "true")
+                _thisList = " purpose=\"list\" ";
+            if (_curRecord == "")
+                iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='0' firsttime='yes' sorder='" + sortOrd + "' scol='" + sortCol + "' fcolopr='" + filterOpr + "' fcolnm='" + filterCol + "' fcolval1='" + filterColVal + "' fcolval2='" + filterValue1 + "'><params> ";
+            else
+                iXml = "<root " + _thisList + " headercached='false' name ='" + iname + "' axpapp ='" + HttpContext.Current.Session["project"].ToString() + "' sessionid = '" + sid + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "' trace = '" + errorLog + "' pageno='1' pagesize='" + _curRecord + "' firsttime='yes' sqlpagination='true' getrowcount='false' gettotalrows='false' smartview='true'><params> ";
+            iXml = iXml + paramXml;
+            iXml = iXml + "</params>";
+            iXml = iXml + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</root>";
+
+            ires = string.Empty;
+            ASBExt.WebServiceExt objWebServiceExt = new ASBExt.WebServiceExt();
+            try
+            {
+                objIview.requestJSON = true;
+                ires = objWebServiceExt.CallGetIViewWS(iname, iXml, "", objIview);
+                if (ires != null)
+                {
+                    ires = ires.Split('♠')[1];
+
+                    if (ires.StartsWith("<"))
+                        ires = util.ReplaceFirstOccurrence(ires, "#$#", "#$♥#");
+                    string[] resultSplitter = ires.Split(new[] { "#$♥#" }, StringSplitOptions.None);
+                    ires = resultSplitter[0];
+                }
+            }
+            catch (Exception Ex)
+            {
+                logobj.CreateLog("Error getting IView data: " + Ex.Message, sid, fileName, "");
+                throw;
+            }
+
         }
 
         string strErrMsg = string.Empty;

@@ -445,6 +445,14 @@ public partial class PluginCustomCode : System.Web.UI.Page
 
         foreach (string folderPath in folderPaths_Custom)
         {
+            bool isReactPages = folderPath.IndexOf("\\ReactPages\\", StringComparison.OrdinalIgnoreCase) > -1;
+            if (!Directory.Exists(folderPath))
+            {
+                if (isReactPages)
+                    continue;
+                Directory.CreateDirectory(folderPath);
+            }
+
             if (Directory.Exists(folderPath))
             {
                 DirectoryInfo parentDirInfo = new DirectoryInfo(folderPath);
@@ -472,7 +480,6 @@ public partial class PluginCustomCode : System.Web.UI.Page
                 }
 
                 string dbXML = string.Empty;
-                bool isReactPages = folderPath.IndexOf("\\ReactPages\\", StringComparison.OrdinalIgnoreCase) > -1;
                 if (isReactPages)
                     dbXML = GetHTMLPagesListDB("false");
                 else
@@ -480,7 +487,26 @@ public partial class PluginCustomCode : System.Web.UI.Page
                 if (!string.IsNullOrEmpty(dbXML) && dbXML != "error")
                 {
                     XDocument dbDoc = XDocument.Parse(dbXML);
-                    foreach (XElement row in dbDoc.Descendants("row"))
+                    List<XElement> dbRows = dbDoc.Descendants("row").ToList();
+                    List<string> imageRecordIds = new List<string>();
+                    foreach (XElement row in dbRows)
+                    {
+                        string caption = GetXmlValue(row, "caption");
+                        string pageNo = GetXmlValue(row, "pageno");
+                        if (string.IsNullOrWhiteSpace(caption) || string.IsNullOrWhiteSpace(pageNo))
+                            continue;
+
+                        string htmlFileName = caption.Trim().Replace(" ", "_") + "_" + pageNo + ".html";
+                        if (File.Exists(Path.Combine(folderPath, htmlFileName)))
+                            continue;
+
+                        string imageRecordId = GetXmlValue(row, "htmlsectionsid", "axpdef_reacthdrid");
+                        if (!string.IsNullOrWhiteSpace(imageRecordId))
+                            imageRecordIds.Add(imageRecordId);
+                    }
+                    HtmlPageImageHelper.RestoreMissingImages(isReactPages, null, imageRecordIds);
+
+                    foreach (XElement row in dbRows)
                     {
                         string htmlsectionsid = GetXmlValue(row, "htmlsectionsid", "axpdef_reacthdrid");
                         string caption = GetXmlValue(row, "caption");
@@ -500,41 +526,7 @@ public partial class PluginCustomCode : System.Web.UI.Page
                         {
                             File.WriteAllText(htmlFilePath, htmlContent ?? string.Empty, Encoding.UTF8);
                         }
-                        if (!string.IsNullOrWhiteSpace(fileName) && !string.IsNullOrWhiteSpace(cssJsSrc))
-                        {
-                            string extension = fileType;
-                            if (string.IsNullOrWhiteSpace(extension))
-                            {
-                                extension = Path.GetExtension(fileName);
-                            }
-                            if (!extension.StartsWith("."))
-                            {
-                                extension = "." + extension;
-                            }
-                            if (isReactPages && extension.Equals(".js", StringComparison.OrdinalIgnoreCase))
-                            {
-                                extension = ".jsx";
-                            }
-                            string cssJsFileName = pageName + extension;
-                            string cssJsFilePath;
-                            if (extension.Equals(".css", StringComparison.OrdinalIgnoreCase))
-                            {
-                                cssJsFilePath = Path.Combine(folderPath, "Css", cssJsFileName);
-                            }
-                            else
-                            {
-                                cssJsFilePath = Path.Combine(folderPath, "Js", cssJsFileName);
-                            }
-                            string directory = Path.GetDirectoryName(cssJsFilePath);
-                            if (!Directory.Exists(directory))
-                            {
-                                Directory.CreateDirectory(directory);
-                            }
-                            if (!File.Exists(cssJsFilePath))
-                            {
-                                File.WriteAllText(cssJsFilePath, cssJsSrc, Encoding.UTF8);
-                            }
-                        }
+                        RestorePageAsset(folderPath, pageName, pageNo, fileName, fileType, cssJsSrc, isReactPages);
                         FileInfo htmlFileInfo = new FileInfo(htmlFilePath);
                         fileList.Add(new FileDetails
                         {
@@ -570,6 +562,7 @@ public partial class PluginCustomCode : System.Web.UI.Page
             if (HttpContext.Current.Session["dbuser"] != null)
                 schemaName = HttpContext.Current.Session["dbuser"].ToString();
             string projectName = HttpContext.Current.Session["Project"].ToString();
+
             FDR fObj = (FDR)HttpContext.Current.Session["FDR"];
             if (fObj != null)
             {
@@ -578,7 +571,8 @@ public partial class PluginCustomCode : System.Web.UI.Page
                     string nocontent = fObj.StringFromRedis(util.GetRedisServerkey(Constants.HTMLPAGESDBXML, "HTML"), schemaName);
                     if (!string.IsNullOrEmpty(nocontent) && nocontent == "noxml")
                         return "";
-                    else if (!string.IsNullOrEmpty(nocontent) && nocontent != "noxml")
+                    else if (!string.IsNullOrEmpty(nocontent) && nocontent != "noxml" &&
+                        nocontent.IndexOf("<dc3_image", StringComparison.OrdinalIgnoreCase) >= 0)
                         return nocontent;
                 }
                 else
@@ -586,7 +580,8 @@ public partial class PluginCustomCode : System.Web.UI.Page
                     string nocontent = fObj.StringFromRedis(util.GetRedisServerkey(Constants.REACTPAGESDBXML, "REACT"), schemaName);
                     if (!string.IsNullOrEmpty(nocontent) && nocontent == "noxml")
                         return "";
-                    else if (!string.IsNullOrEmpty(nocontent) && nocontent != "noxml")
+                    else if (!string.IsNullOrEmpty(nocontent) && nocontent != "noxml" &&
+                        nocontent.IndexOf("<dc3_image", StringComparison.OrdinalIgnoreCase) >= 0)
                         return nocontent;
                 }
             }
@@ -600,9 +595,9 @@ public partial class PluginCustomCode : System.Web.UI.Page
             string errorLog = logobj.CreateLog("CallGetFileNames - Call Get HTML File Name Get Choices", sessionId, "HTMLPage", "new");
             string inputXML = "<sqlresultset axpapp='" + projectName + "' sessionid='" + sessionId + "' trace='" + errorLog + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + userName + "' ><sql>";
             if (isHtmlPages == "true")
-                sqlQuery = "SELECT c.htmlsectionsid,c.pageno,c.caption, a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src FROM sect2 a JOIN htmlsections c ON a.htmlsectionsid = c.htmlsectionsid LEFT JOIN sect4 b ON b.htmlsectionsid = c.htmlsectionsid";
+                sqlQuery = "SELECT c.htmlsectionsid,c.pageno,c.caption, a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src, b.dc3_image FROM sect2 a JOIN htmlsections c ON a.htmlsectionsid = c.htmlsectionsid LEFT JOIN sect4 b ON b.htmlsectionsid = c.htmlsectionsid";
             else
-                sqlQuery = "SELECT c.axpdef_reacthdrid,c.pageno,c.caption, a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src FROM axpdef_react_html a JOIN axpdef_reacthdr c ON a.axpdef_reacthdrid = c.axpdef_reacthdrid LEFT JOIN axpdef_react_cssjs b ON b.axpdef_reacthdrid = c.axpdef_reacthdrid";
+                sqlQuery = "SELECT c.axpdef_reacthdrid,c.pageno,c.caption, a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src, b.dc3_image FROM axpdef_react_html a JOIN axpdef_reacthdr c ON a.axpdef_reacthdrid = c.axpdef_reacthdrid LEFT JOIN axpdef_react_cssjs b ON b.axpdef_reacthdrid = c.axpdef_reacthdrid";
             sqlQuery = util.CheckSpecialChars(sqlQuery);
             inputXML += sqlQuery + " </sql>" + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</sqlresultset>";
             logobj.CreateLog("Call Get HTML File Name Get Choices WS" + inputXML, sessionId, "CallGetFileName-HTMLPages-Ws", "");
@@ -647,6 +642,61 @@ public partial class PluginCustomCode : System.Web.UI.Page
             return "error";
         }
     }
+    private static void RestorePageAsset(string folderPath, string pageName, string pageNo, string fileName, string fileType, string content, bool isReactPages)
+    {
+        if (string.IsNullOrWhiteSpace(content))
+            return;
+
+        bool usePageName = string.IsNullOrWhiteSpace(fileName);
+        string assetName = usePageName ? pageName : fileName.Replace(" ", "_");
+        if (assetName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+            !string.Equals(Path.GetFileName(assetName), assetName, StringComparison.Ordinal))
+        {
+            LogPageAssetError("Invalid page asset filename: " + assetName);
+            return;
+        }
+
+        bool inferExtension = string.IsNullOrWhiteSpace(fileType);
+        string extension = inferExtension ? Path.GetExtension(assetName) : fileType.Trim();
+        if (!extension.StartsWith("."))
+            extension = "." + extension;
+        if (isReactPages && extension.Equals(".js", StringComparison.OrdinalIgnoreCase))
+            extension = ".jsx";
+        if (!extension.Equals(".css", StringComparison.OrdinalIgnoreCase) &&
+            !extension.Equals(isReactPages ? ".jsx" : ".js", StringComparison.OrdinalIgnoreCase))
+        {
+            LogPageAssetError("Invalid page asset type for: " + assetName);
+            return;
+        }
+
+        string assetFileName = inferExtension ? Path.ChangeExtension(assetName, extension) : assetName + extension;
+        if (!usePageName)
+            assetFileName = HtmlPageAssetHelper.NormalizePageAssetFileName(assetFileName, pageNo);
+        string directory = Path.Combine(folderPath, extension.Equals(".css", StringComparison.OrdinalIgnoreCase) ? "Css" : "Js");
+        string assetPath = Path.Combine(directory, assetFileName);
+        try
+        {
+            if (!File.Exists(assetPath))
+            {
+                Directory.CreateDirectory(directory);
+                File.WriteAllText(assetPath, content, Encoding.UTF8);
+            }
+        }
+        catch (IOException ex)
+        {
+            LogPageAssetError("Unable to restore page asset " + assetFileName + ": " + ex.Message);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            LogPageAssetError("Unable to restore page asset " + assetFileName + ": " + ex.Message);
+        }
+    }
+
+    private static void LogPageAssetError(string message)
+    {
+        new LogFile.Log().CreateLog(message, HttpContext.Current.Session.SessionID, "GetFilesAndFolders", "", "true");
+    }
+
     private static string GetXmlValue(XElement row, params string[] elementNames)
     {
         XElement element = row.Elements().FirstOrDefault(x => elementNames.Any(name => x.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase)));

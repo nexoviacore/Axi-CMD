@@ -68,7 +68,7 @@
     </asp:PlaceHolder>
 
     <script src="../Js/common.min.js?v=167" type="text/javascript"></script>
-    <script src="../Js/helper.min.js?v=181" type="text/javascript"></script>
+    <script src="../Js/helper.min.js?v=182" type="text/javascript"></script>
     <script src="../js/developerStudio.min.js?v=1" type="text/javascript"></script>
     <script type="text/javascript">
         $(callParentNew("appBackBtn", "class")).hide();

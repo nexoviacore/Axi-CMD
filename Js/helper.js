@@ -4649,7 +4649,7 @@ function CheckBtnReadOnly(thisFunVal) {
     }
 }
 
-function encryptTstDetails(thisVal) {
+function encryptTstDetailsWithResponseKey(thisVal) {
     const aesKey = CryptoJS.lib.WordArray.random(16);
     const iv = CryptoJS.lib.WordArray.random(16);
     var encrypted = CryptoJS.AES.encrypt(thisVal, aesKey, {
@@ -4663,14 +4663,39 @@ function encryptTstDetails(thisVal) {
     let _pbKey = callParentNew("encPublicKey");
     _pbKey = _pbKey.replace(/\\n/g, '\n');
     encryptor.setPublicKey(_pbKey);
-    const encryptedAesKey = encryptor.encrypt(CryptoJS.enc.Base64.stringify(aesKey));
-    if (encryptedAesKey) {
-        const payload = JSON.stringify({
+    const aesKeyBase64 = CryptoJS.enc.Base64.stringify(aesKey);
+    const encryptedAesKey = encryptor.encrypt(aesKeyBase64);
+    if (!encryptedAesKey) {
+        return null;
+    }
+
+    return {
+        encryptedRequest: JSON.stringify({
             key: encryptedAesKey,
             data: base64Cipher
-        });
-        return payload;
-    } else {
-        return thisVal;
+        }),
+        responseKey: aesKeyBase64
+    };
+}
+
+function encryptTstDetails(thisVal) {
+    const encrypted = encryptTstDetailsWithResponseKey(thisVal);
+    return encrypted ? encrypted.encryptedRequest : thisVal;
+}
+
+function decryptTstResponse(encryptedResponse, aesKeyBase64) {
+    var combined = CryptoJS.enc.Base64.parse(encryptedResponse);
+    if (!combined || combined.sigBytes <= 16) {
+        throw new Error("Invalid encrypted response.");
     }
+
+    var iv = CryptoJS.lib.WordArray.create(combined.words.slice(0, 4), 16);
+    var ciphertext = CryptoJS.lib.WordArray.create(combined.words.slice(4), combined.sigBytes - 16);
+    var decrypted = CryptoJS.AES.decrypt({ ciphertext: ciphertext }, CryptoJS.enc.Base64.parse(aesKeyBase64), {
+        iv: iv,
+        mode: CryptoJS.mode.CBC,
+        padding: CryptoJS.pad.Pkcs7
+    });
+    var plainText = decrypted.toString(CryptoJS.enc.Utf8);
+    return plainText;
 }
