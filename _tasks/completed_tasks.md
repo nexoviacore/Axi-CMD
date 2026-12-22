@@ -331,36 +331,160 @@ Edit and view command changes:
 
 
 01/12/2026
+TKT-0881 (Due: 06/08/2026 | Assigned by Prajwala on 04 Aug 2026): Back buttons not navigating to expected pages (e.g., configure > actor listing > hyperlink > back). Completed.
 
-TKT-1383 (Due: 08/10/2026 | Sent by Nalina on 23 Nov 2026): Offline Application: Command Line icon is not displayed/loaded (Customer: BDF).
 
-TKT-1301 (Due: 25/09/2026 | Returned by Abinash on 29 Sep 2026): ERPDEMO command line issues (Customer: Agile Labs Pvt Ltd).
 
-TKT-0939 (Due: 09/08/2026 | Assigned by Naimisha on 07 Aug 2026): AXI CMD Line - Configure Keyfield only first field is displayed in auto suggestions.
+TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing datasource via SDK command > list view > clicking New icon shows name and category as read-only fields. completed
 
-TKT-0951 (Due: 09/08/2026 | Assigned by Prajwala on 07 Aug 2026): Configured data not loaded when opening a previously configured SmartView from the auto-suggestion list after executing Smart View Attributes.
-
-TKT-0944 (Due: 09/08/2026 | Assigned by Naimisha on 07 Aug 2026): AXI CMD Line - Configure Keyfield auto suggestions issue.
-
-TKT-0942 (Due: 09/08/2026 | Assigned by Naimisha on 07 Aug 2026): AXI CMD Line - Read Only fields are not displayed in Configure Keyfield auto suggestions.
-
-TKT-0941 (Due: 09/08/2026 | Assigned by Prajwala on 07 Aug 2026): Clicking the back button after navigating to an existing TStruct/iView via SDK command fails to display the recently opened screen.
-
-TKT-0893 (Due: 06/08/2026 | Returned by Sandipan on 07 Aug 2026): AXI CMD Line: Create New - Select structures to save pop-up, Select All option issue (Duplicate of TKT-0891).
-
-TKT-0881 (Due: 06/08/2026 | Assigned by Prajwala on 04 Aug 2026): Back buttons not navigating to expected pages (e.g., configure > actor listing > hyperlink > back).
-
-TKT-0890 (Due: 06/08/2026 | Assigned by Naimisha on 04 Aug 2026): AXI CMD Line - SDK Create New issue.
-
-TKT-0842 (Due: 02/08/2026 | Assigned by Prajwala on 31 Jul 2026): Executing datasource via SDK command > list view > clicking New icon shows name and category as read-only fields.
-
-TKT-0847 (Due: 02/08/2026 | Assigned by Naimisha on 31 Jul 2026): AXI CMD line - Run cmd auto suggestions issue.
-
-TKT-0782 (Due: 01/08/2026 | Assigned by Naimisha on 30 Jul 2026): AXI CMD line - Edit with validation issue.
 
 TKT-0773 (Due: 01/08/2026 | Assigned by Prajwala on 30 Jul 2026): Specific TStruct or iView fails to display when selected via SDK navigation command.
 
-TKT-0787 (Due: 01/08/2026 | Assigned by Naimisha on 30 Jul 2026): AXI CMD line - Edit with grid dc fields are not listed.
+
+07/12/2026
+
+2. Requirement: List Only Non-Installed Products / Versions
+The Install command should list only those products, components, or versions that are not already installed.
+Example – ProductVersion: ERP
+Available versions:
+Version 1
+Version 2
+Latest
+Expected behaviour:
+If Version 1 is already installed, only Version 2 and Latest should be listed.
+If Latest is already installed, the ERP product should not be listed at all.
+The same logic should apply to ChangeRequests and Plugins.
+3. ADS for Tracking Installed Products
+Refer to the following table:
+SELECT *
+FROM devpgbase114.axi_installed_products aip
+ORDER BY installed_on DESC;
+Use the following fields:
+product_name
+product_version
+product_type
+Create an ADS named axi_installed_products.
+ 
+This ADS should be used to compare the installed products against the directories available in the Git repository. Based on this comparison, the Install command should list only non-installed products, components, or versions.
+
+15/12/2026
+
+
+ 
+1. Keyfield: View/Edit shows no Keyfield / "Search with other fields" options or record list for some tstructs
+
+
+{
+  "displaydata": "cmd test3 (sdkts) [form]",
+  "caption": "cmd test3",
+  "name": "sdkts",
+  "stype": "t",
+  "dimension": "F",
+  "permission": "F",
+  "createallowed": "T",
+  "viewallowed": "T",
+  "keyfield": "field1",
+  "primarytable": "sdkts1",
+  "keyfieldforedit": "F"
+}
+
+Problem
+For some tstructs, View/Edit autosuggestions show neither the keyfield nor the Search with other fields option, and the existing records list is not shown either.
+
+Tstruct: cmdtest
+
+Expected
+View/Edit offers the keyfield and Search with other fields, and lists existing records.
+
+Environment: pgbase114
+
+Reported by QA.
+
+Status: This is not an issue this is expected behavior.
+
+
+2. Keyfield: View/Edit still lists records by a field whose Allow Duplicate was changed to True
+ Problem
+The tstruct has a name field with Allow Duplicate = False and no autogenerate field. Allow Duplicate on name was then changed to True.
+
+Configure Keyfield correctly shows "Keyfield is not Defined/Available to Edit the data for """.
+View/Edit still lists records with name as the keyfield.
+Tstruct: Release55 Test
+
+Expected
+View/Edit agrees with Configure Keyfield: once name allows duplicates it is no longer used as the keyfield.
+
+Environment: pgbase114
+
+Reported by QA. 
+
+Status: Completed
+
+3. Keyfield: View/Edit lets the user open a record when no keyfield is configured
+Problem
+New tstruct with no keyfield configured, and one field with Allow Duplicate = False. In View/Edit the user can pick the field, pick a value and open the record in view/edit mode.
+
+Tstruct: cmd test3
+
+Expected
+To be confirmed: with no keyfield configured, View/Edit should either prompt to configure one or behave the same way as Configure Keyfield does.
+
+Environment: pgbase114
+
+Reported by QA.
+
+Status: This is Expected behavior. 
+
+4. Keyfield: numeric, date and time fields with Allow Duplicate = False are not offered under Configure Keyfield
+Problem
+Numeric, date and time fields with Allow Duplicate = False do not appear under Configure Keyfield.
+
+Tstructs: Key field test, smokefeb26_23
+
+Expected
+These fields are offered as keyfield candidates like character fields are.
+
+Environment: pgbase114
+
+Reported by QA.
+
+
+22/12/2026
+1. Requirement: List Only Non-Installed Products / Versions
+The Install command should list only those products, components, or versions that are not already installed.
+Example – ProductVersion: ERP
+Available versions:
+Version 1
+Version 2
+Latest
+Expected behaviour:
+If Version 1 is already installed, only Version 2 and Latest should be listed.
+If Latest is already installed, the ERP product should not be listed at all.
+The same logic should apply to ChangeRequests and Plugins.
+
+2. ADS for Tracking Installed Products
+Refer to the following table:
+SELECT *
+FROM devpgbase114.axi_installed_products aip
+ORDER BY installed_on DESC;
+Use the following fields:
+product_name
+product_version
+product_type
+Create an ADS named axi_installed_products.
+
+
+Bug Fixes: 
+3. TKT-0881: Back buttons not navigating to expected pages (e.g., configure > actor listing > hyperlink > back). Completed.
+
+4. #352: View/Edit still lists records by a field whose Allow Duplicate was changed to True
+
+**Status:** Real bug, **fixed**. Merged to `dev` in PR #358 (`81f40ee`). Deployed to devpgbase114 only, **not to pgbase114**, so QA still sees it there.
+
+**Answer:** A keyfield saved through Configure Keyfield was always trusted, even after its field stopped qualifying. View/Edit now uses a saved keyfield only while the field still has Allow Duplicate = False, is a visible text field, or is autogenerate. This is the same rule Configure Keyfield uses.
+
+5. TKT-006001 - AXI CMD Line: Iview with Date parameters are not opening in Pop up mode
+ 
 
 
 

@@ -1441,6 +1441,105 @@ Home Cunfiguration Page Templete
         <script src=""></script>
 </template>
 <script type="text/javascript">
+    function initHomeBannerCards(root) {
+        if (!root) {
+            console.error("Banner cards could not be initialized: cards container not found.");
+            return;
+        }
+
+        var nextId = 0;
+        var selector = "[data-ax-banner-card]";
+
+        function renderBanner(card) {
+            if (card.hasAttribute("data-ax-banner-rendered")) return;
+
+            var container = card.querySelector(".Dashboard_Slider");
+            var cardName = card.getAttribute("data-card");
+            if (!container || !cardName) {
+                console.error("Banner card requires a data-card name and a .Dashboard_Slider container.", card);
+                return;
+            }
+
+            var data = new EntityCommon().getCardData(cardName);
+            if (!Array.isArray(data)) {
+                console.error("Banner card data must be an array:", cardName, data);
+                return;
+            }
+
+            var carouselId;
+            do {
+                carouselId = "ax-home-banner-" + (++nextId);
+            } while (document.getElementById(carouselId));
+            container.id = carouselId;
+
+            var heading = document.createElement("div");
+            heading.className = "d-flex flex-stack align-items-center flex-wrap";
+            var title = document.createElement("h4");
+            title.className = "SliderHeading";
+            title.textContent = card.getAttribute("data-ax-banner-title") || "";
+            heading.appendChild(title);
+
+            var indicators = document.createElement("ol");
+            indicators.className = "p-0 m-0 carousel-indicators carousel-indicators-dots";
+            heading.appendChild(indicators);
+
+            var inner = document.createElement("div");
+            inner.className = "carousel-inner pt-6";
+            data.forEach(function (item, index) {
+                var indicator = document.createElement("li");
+                indicator.className = index === 0 ? "ms-1 active" : "ms-1";
+                indicator.setAttribute("data-bs-target", "#" + carouselId);
+                indicator.setAttribute("data-bs-slide-to", index);
+                if (index === 0) indicator.setAttribute("aria-current", "true");
+                indicators.appendChild(indicator);
+
+                var slide = document.createElement("div");
+                slide.className = index === 0 ? "carousel-item active" : "carousel-item";
+                var wrapper = document.createElement("div");
+                wrapper.className = "carousel-wrapper";
+                var content = document.createElement("div");
+                content.className = "d-flex flex-column flex-grow-1";
+                var link = document.createElement("a");
+                link.href = "#";
+                link.className = "Slider-Title border-bottom";
+                link.textContent = item.title;
+                var description = document.createElement("p");
+                description.className = "text-gray-600 fs-6 fw-semibold pt-3 mb-0";
+                description.textContent = item.subtitle + " - " + item.time;
+                content.appendChild(link);
+                content.appendChild(description);
+                wrapper.appendChild(content);
+                var footer = document.createElement("div");
+                footer.className = "d-flex flex-stack pt-8";
+                wrapper.appendChild(footer);
+                slide.appendChild(wrapper);
+                inner.appendChild(slide);
+            });
+
+            container.replaceChildren(heading, inner);
+            card.setAttribute("data-ax-banner-rendered", "true");
+            if (typeof bootstrap !== "undefined" && bootstrap.Carousel) {
+                var carousel = bootstrap.Carousel.getInstance(container) || new bootstrap.Carousel(container);
+                carousel.cycle();
+            } else {
+                console.error("Banner card carousel could not start: Bootstrap Carousel is unavailable.");
+            }
+        }
+
+        function renderAddedNode(node) {
+            if (node.nodeType !== 1) return;
+            if (node.matches(selector)) renderBanner(node);
+            node.querySelectorAll(selector).forEach(renderBanner);
+        }
+
+        root.querySelectorAll(selector).forEach(renderBanner);
+        new MutationObserver(function (mutations) {
+            mutations.forEach(function (mutation) {
+                mutation.addedNodes.forEach(renderAddedNode);
+            });
+        }).observe(root, { childList: true, subtree: true });
+    }
+
     /**
      * Show Templete in Header on pageload
      * @author Prashik
@@ -1495,16 +1594,16 @@ Home Cunfiguration Page Templete
     files.css.push("/Css/AxNotifications.min.css?v=2");
     files.css.push("/Css/HomeConfigPageCards.min.css?v=13");
     files.js.push("/Js/signalr.min.js");
-    files.js.push("/Js/axpertUI_homecards.min.js?v=32");
-    files.js.push("/Js/AxNotifications.min.js?v=19");
+    files.js.push("/Js/axpertUI_homecards.min.js?v=36");
+    files.js.push("/Js/AxNotifications.min.js?v=21");
     files.js.push("/Js/HomeConfigPageCards.min.js?v=16");
     files.js.push("/Js/Entity-common.min.js?v=18");
 
     var isAxiCMDEnabled = typeof axicmdEnabled !== 'undefined' && axicmdEnabled !== false && axicmdEnabled !== 'false';
     if (isAxiCMDEnabled) {
         let _appUrl = top.window.location.href.toLowerCase().substring("0", top.window.location.href.indexOf("/aspx/"));
-        var axiCmdJs = _appUrl + "/AxpertPlugins/AxiCMD/HTMLPages/js/axicmdmain.js?v=144";
-        var axiCmdCss = _appUrl + "/AxpertPlugins/AxiCMD/HTMLPages/css/axicmdmain.css?v=23";
+        var axiCmdJs = _appUrl + "/AxpertPlugins/AxiCMD/HTMLPages/js/axicmdmain.js?v=171";
+        var axiCmdCss = _appUrl + "/AxpertPlugins/AxiCMD/HTMLPages/css/axicmdmain.css?v=24";
         function checkFileExists(url) {
             var fileExists = false;
             $.ajax({
@@ -1550,6 +1649,7 @@ Home Cunfiguration Page Templete
         callBack: function () {
             $("body").addClass("mixed-theme");
             renderTemplete('template.templateContent');
+            initHomeBannerCards(document.querySelector(".cardsPageWrapper"));
             var userOptionsMenu = document.querySelector("#AllUserOptions + [data-kt-menu='true']");
             if (userOptionsMenu) {
                 userOptionsMenu.addEventListener("click", function (event) {

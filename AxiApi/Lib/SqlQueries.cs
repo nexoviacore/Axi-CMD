@@ -94,7 +94,11 @@ namespace AxiApi.Lib
         public const string ReplaceCommandOptionSources =
             "UPDATE axi_command_prompts SET promptsource = :value WHERE cmdtoken = {0} AND wordpos = 3";
 
-        public const string CheckTstructPropsExists = 
+        // Same rule as the Configure KeyField list (axi_primaryfieldlist ADS)
+        public const string CheckKeyfieldQualifies =
+            "SELECT COUNT(*) FROM axpflds WHERE LOWER(tstruct) = :transid AND LOWER(fname) = :keyfield AND dcname = 'dc1' AND (modeofentry = 'autogenerate' OR (LOWER(allowduplicate) = 'f' AND LOWER(hidden) = 'f' AND LOWER(datatype) = 'c'))";
+
+        public const string CheckTstructPropsExists =
             "SELECT COUNT(*) FROM axp_tstructprops WHERE LOWER(name) = :transid";
 
         public const string UpdateTstructPropsKeyfield = 

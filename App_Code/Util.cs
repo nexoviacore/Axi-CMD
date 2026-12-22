@@ -8685,6 +8685,16 @@ namespace Util
                                 fdwObj.HashSetKeyWithSchema(Constants.AX_COMMON_APPSETTING_KEY, Constants.ASBPATH_CONN_KEY, "nooptions", strProj);
                             }
 
+                            if (jsonARM != null && jsonARM["AxSingleSignIn"] != null)
+                            {
+                                jsoncontents = jsonARM["AxSingleSignIn"].ToString();
+                                fdwObj.HashSetKeyWithSchema(Constants.AX_COMMON_APPSETTING_KEY, Constants.AXPSINGLESIGNIN_CONN_KEY, jsoncontents, strProj);
+                            }
+                            else
+                            {
+                                fdwObj.HashSetKeyWithSchema(Constants.AX_COMMON_APPSETTING_KEY, Constants.AXPSINGLESIGNIN_CONN_KEY, "nooptions", strProj);
+                            }
+
                             Dictionary<string, string> savedSettings = fdrObj.HashGetAllKey(Constants.AX_COMMON_APPSETTING_KEY, strProj);
                             //logobj.CreateLog("start before session - util.cs-" + savedSettings.Count(), HttpContext.Current.Session.SessionID, "GetAxARMConnection", "", "true");
                             if (HttpContext.Current != null && HttpContext.Current.Session != null)
@@ -8887,7 +8897,7 @@ namespace Util
             }
         }
 
-       public string RSAPublicKey()
+        public string RSAPublicKey()
         {
             string rsaPublicKey = string.Empty;
             try
@@ -8949,8 +8959,44 @@ namespace Util
                 throw new Exception("Could not process the request. Please try again.");
             }
         }
+        public string EncryptTstResponse(string plainText, string aesKeyBase64)
+        {
+            if (string.IsNullOrEmpty(aesKeyBase64))
+            {
+                throw new ArgumentException("Response encryption data is missing.");
+            }
+
+            byte[] keyBytes = Convert.FromBase64String(aesKeyBase64);
+            using (Aes aes = Aes.Create())
+            {
+                aes.Key = keyBytes;
+                aes.Mode = CipherMode.CBC;
+                aes.Padding = PaddingMode.PKCS7;
+                aes.GenerateIV();
+
+                byte[] plainBytes = Encoding.UTF8.GetBytes(plainText ?? string.Empty);
+                byte[] cipherBytes;
+                using (ICryptoTransform encryptor = aes.CreateEncryptor())
+                {
+                    cipherBytes = encryptor.TransformFinalBlock(plainBytes, 0, plainBytes.Length);
+                }
+
+                byte[] combined = new byte[aes.IV.Length + cipherBytes.Length];
+                Buffer.BlockCopy(aes.IV, 0, combined, 0, aes.IV.Length);
+                Buffer.BlockCopy(cipherBytes, 0, combined, aes.IV.Length, cipherBytes.Length);
+                return Convert.ToBase64String(combined);
+            }
+        }
+
         public string DecryptRSAValue(string privateKey, string encryptedVal)
         {
+            string unusedAesKey;
+            return DecryptRSAValue(privateKey, encryptedVal, out unusedAesKey);
+        }
+
+        public string DecryptRSAValue(string privateKey, string encryptedVal, out string aesKeyBase64)
+        {
+            aesKeyBase64 = "";
             try
             {
                 if (string.IsNullOrEmpty(encryptedVal))
@@ -8979,14 +9025,15 @@ namespace Util
                     rsa.FromXmlString(privateKey);
                     byte[] encryptedKeyBytes = Convert.FromBase64String(encryptedAesKey);
                     byte[] decryptedKeyBytes = rsa.Decrypt(encryptedKeyBytes, RSAEncryptionPadding.Pkcs1);
-                    string aesKeyBase64 = Encoding.UTF8.GetString(decryptedKeyBytes);
+                    aesKeyBase64 = Encoding.UTF8.GetString(decryptedKeyBytes);
                     byte[] keyBytes = Convert.FromBase64String(aesKeyBase64);
                     encryptedVal = DecryptWithAesBase64(aesEncryptedData, keyBytes);
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 encryptedVal = "";
+                aesKeyBase64 = "";
             }
             return encryptedVal;
         }

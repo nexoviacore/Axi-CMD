@@ -1612,6 +1612,8 @@ var autoAppendRecords = false; //true - lazy binding, which will automatically a
 var pageScrollToEnd = false; //flag used to check page is scrolled to end of div
 var scrollTopPosition = 0; //to get the scroll position of the div before datatable draw event & update the scroll position to same after draw event
 var checkNextShowAllRows = false; //fetch size info, true if webservice call is required
+var nextPageRequestPending = false;
+var largeDataBatchBinding = false;
 /**
  * The main function will be called on load of the interactive report
  * Also have the configuration of data table grouping logics and more
@@ -1959,7 +1961,7 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
 
         var specialRowCnt = getSpecialRowCount();
 
-        if (dtDbTotalRecords > nxtScrollSize || specialRowCnt > 0 ? ivDatas.length > nxtScrollSize : false)
+        if (!largeDataBatchBinding && (dtDbTotalRecords > nxtScrollSize || (specialRowCnt > 0 && ivDatas.length > nxtScrollSize)))
             appendRowsAfterLoad(); //appends remaining records(except default record count - nxtScrollSize) to the grid after datatable initilization
 
 
@@ -2059,7 +2061,9 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
                 axDatatablePreInDrawCallBack(settings);
             } catch (ex) { };
 
-            $('#GridView1 tbody').append($('#GridView1 tr.gtot-no-sort').detach());
+            if (!settings.oScroller) {
+                $('#GridView1 tbody').append($('#GridView1 tr.gtot-no-sort').detach());
+            }
 
             enableMobileCards();
             expandCollapseCardsLogic();
@@ -2072,7 +2076,7 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
             //     forceColumnWidth();
             // }
 
-            drawCallbackPaginationLogic();
+            drawCallbackPaginationLogic(this.api());
 
             // scrollToLastKnownDrilldown();
 
@@ -2284,6 +2288,12 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
 
         $(ivirTable).css({ "width": `${tableWidth}px` });
 
+        // Avoid Scroller for large datasets because wrapped rows have variable heights.
+        largeDataBatchBinding = ivDatas.length >= 1000;
+        lazyBinding = false;
+        if (largeDataBatchBinding) {
+            autoAppendRecords = false;
+        }
         nxtScrollSize = ivDatas.length;
 
         /**
@@ -2291,10 +2301,9 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
          * @author Prashik
          * @Date   2019-04-11T12:18:30+0530
          */
-        dataTblObj.data = ivDatas.length != undefined ? ivDatas.slice(0, nxtScrollSize) : ivDatas;
+        dataTblObj.data = ivDatas;
 
         dataTblObj.deferRender = true;
-
 
     if (responsiveColumnWidth) {
         var widthOfGrid = tableWidth || $("table#GridView1")[0].offsetWidth;
@@ -2641,7 +2650,7 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
             //     forceColumnWidth();
             // }
 
-            drawCallbackPaginationLogic();
+            drawCallbackPaginationLogic(this.api());
 
             // scrollToLastKnownDrilldown();
 
@@ -2710,7 +2719,6 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
 
     ivirDatatable = $(ivirTable).dataTable();
 
-        var lastScrollTop = 0;
         //if datatable scrolls bottom of the page then check if next db rows exists & call webservice and append the rows to the grid  
     $(".dataTables_scrollBody").on("scroll", function (e) {
         try {
@@ -2718,47 +2726,50 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
             var menu = document.querySelector('.menu.menu-sub.menu-sub-dropdown.menu-column.menu-rounded.menu-gray-600.menu-state-bg-light-primary.fw-bolder.w-250px.py-3.initialized.show');
             if (typeof menu != "undefined" && menu != null) { menu.classList.remove('show'); }
         } catch (error) { }
-        var st = Math.round($(this).scrollTop());
-        if (st > lastScrollTop) {
-            var $o = checkNextDBRowsExist ? $(e.currentTarget) : $(e.currentTarget);// undefined;
-            var scrollBarExists = $(this).hasScrollBar();
-            console.clear();
-            /*if (!checkNextDBRowsExist && typeof $o == 'undefined') {*/
-            if (!checkNextDBRowsExist) {
-                setTimeout(function () {
+        var $scrollBody = $(e.currentTarget);
+        if (!checkNextDBRowsExist) {
+            setTimeout(function () {
+                if (!largeDataBatchBinding) {
                     if (typeof checkNextShowAllRows != "undefined" && checkNextShowAllRows)
                         $("#lblCurPage").html('Rows: 1-' + dtDbTotalRecords + ' of ');
                     else
                         $("#lblCurPage").html('Rows: 1-' + dtDbTotalRecords + ' of ' + dtDbTotalRecords);
-                    hideDataTableLoading();
-                }, 0);
-                lastScrollTop = st;
-            }
-            var scrollAtTheEnd = scrollBarExists ? $o[0].scrollHeight - $o[0].scrollTop - $o[0].clientHeight < 2 : $o[0].scrollHeight - Math.round($o.scrollTop()) < $o.outerHeight();
-            if (!pageScrollToEnd && scrollAtTheEnd) {
-                if (checkNextDBRowsExist && nxtScrollSize < dtDbTotalRecords)
-                    appendNextDtRecords();
-                else if (checkNextDBRowsExist) {
-                    showDataTableLoading();
-                    setTimeout(function () {
-                        if (checkNextDBRowsExist) {
-                            setTimeout(() => {
-                                getNextDtRecords(dtPageNo + 1);
-                            }, 100);
-                        } else {
-                            hideDataTableLoading();
-                        }
-                    }, 0)
                 }
-            }
+                hideDataTableLoading();
+            }, 0);
+        }
 
+        var remainingScroll = $scrollBody[0].scrollHeight - $scrollBody[0].scrollTop - $scrollBody[0].clientHeight;
+        var lastVisibleRowHeight = $scrollBody.find("tbody tr:visible").last().outerHeight() || 0;
+        var scrollAtTheEnd = remainingScroll <= Math.max(2, lastVisibleRowHeight);
+        var hasSearchQuery = ($("#ivInSearchInput").val() || "").trim().length > 0;
+        if (!pageScrollToEnd && scrollAtTheEnd) {
+            if (nxtScrollSize < ivDatas.length) {
+                appendNextDtRecords();
+            } else if (checkNextDBRowsExist && !nextPageRequestPending && !hasSearchQuery) {
+                nextPageRequestPending = true;
+                showDataTableLoading();
+                setTimeout(function () {
+                    if (checkNextDBRowsExist) {
+                        setTimeout(function () {
+                            try {
+                                getNextDtRecords(dtPageNo + 1);
+                            } finally {
+                                nextPageRequestPending = false;
+                            }
+                        }, 100);
+                    } else {
+                        hideDataTableLoading();
+                        nextPageRequestPending = false;
+                    }
+                }, 0);
+            }
         }
         try {
             if ($j("#chkall").prop("checked") === true) {
                 $j("input[name=chkItem]:checkbox").prop("checked", true);
             }
         } catch (ex) { }
-        lastScrollTop = st;
     });
     function setupGroupedColumnSync(datatable, groupRowIndex = 0, detailRowIndex = 1) {
         let syncTimeout;
@@ -2936,12 +2947,19 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
      * @author Prashik
      * @date 2020-07-28
      */
-    function drawCallbackPaginationLogic() {
+    function drawCallbackPaginationLogic(dataTableApi) {
+        dataTableApi = dataTableApi || ivirDataTableApi;
         if (dtDbTotalRecords == 0)
             if ($("#rowsTxtCount").length)
                 $("#rowsTxtCount").hide();
             else
                 $("#rowsTxtCountNew").hide();
+        else if (largeDataBatchBinding) {
+            var loadedRows = dtDbTotalRecords;
+            var totalRows = typeof totRowCount == "undefined" || totRowCount == "" ? (checkNextDBRowsExist ? recCount : dtDbTotalRecords) : totRowCount;
+            var filteredRows = dataTableApi.search() ? ` (${dataTableApi.rows(":not(.specialRow)", { search: 'applied' }).count()})` : "";
+            $("#lblCurPage").html('Rows: 1-' + loadedRows + ' of ' + totalRows + filteredRows);
+        }
         else {
             var rowsTo = dtDbTotalRecords;
             if (dtDbTotalRecords > iviewDataWSRows && dtDbTotalRecords > nxtScrollSize) { //if autoAppendRecords(lazy binding) is enabled then display total page info, ex: Rows: 1-3500 of 3500
@@ -2976,7 +2994,7 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
                     recCount = dtDbTotalRecords;
             }
 
-            $("#lblCurPage").html('Rows: 1-' + rowsTo + ' of ' + (totRowCount == "" ? `${recCount}${ivirDataTableApi?.search() ? ` (${ivirDataTableApi.rows(":not(.specialRow)", { search: 'applied' }).count()})` : ``}` : "")); //record count > fetch size then display hyperlink button to get record count
+            $("#lblCurPage").html('Rows: 1-' + rowsTo + ' of ' + (totRowCount == "" ? `${recCount}${dataTableApi?.search() ? ` (${dataTableApi.rows(":not(.specialRow)", { search: 'applied' }).count()})` : ``}` : "")); //record count > fetch size then display hyperlink button to get record count
             if(dtInitCompleted){
                 setTimeout(() => {
                     hideDataTableLoading();
@@ -3013,8 +3031,18 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
 
     //if rows exists in the client side and not binded to the grid then append remaining records to the grid
     function appendNextDtRecords() {
-        showDataTableLoading();
         var currRowSize = nxtScrollSize;
+        if (largeDataBatchBinding) {
+            var currScrollSize = ivDatas.length;
+            nxtScrollSize = currScrollSize;
+            if (currRowSize < currScrollSize) {
+                ivirDataTableApi.rows.add(ivDatas.slice(currRowSize, currScrollSize)).draw(false);
+            } else {
+                hideDataTableLoading();
+            }
+            return;
+        }
+        showDataTableLoading();
         nxtScrollSize += defaultRecsPerPage;
         var currScrollSize = 0;
         if (autoAppendRecords) { //all records fetch to the client side if lazy load is true
@@ -3046,15 +3074,6 @@ function createIvirDataTable(task, index, totalArray, grandTotalArray) {
                     ivirDataTableApi.rows.add(ivDatas.slice(currRowSize, currScrollSize)).draw(false); //append next records to the datatable & redraw it
                 } else if (isPivotReport) {
                     var appendRecords = ivDatas.slice(currRowSize, dtDbTotalRecords);
-
-                    if (appendRecords.length >= 1000) {
-                        lazyBinding = true;
-                        ivirDatatable.DataTable.settings[0].oInit.scroller = true;
-                        $(ivirTable).trigger($.Event('preInit' + '.dt'), ivirDatatable.DataTable.settings);
-                        $(ivirTable).trigger($.Event('init' + '.dt'), ivirDatatable.DataTable.settings);
-                        $(".dts_label").addClass("d-none");
-                        setSmartViewHeight();
-                    }
 
                     ivirDataTableApi.rows.add(appendRecords).draw(false);
                 }
@@ -4656,11 +4675,20 @@ function setSmartViewHeight() {
 
 
 
-    try {
-        if (lazyBinding) {
-            $(".dataTables_scrollBody table + div").height(($(".dataTables_scrollBody tbody").height() / $(".dataTables_scrollBody tbody tr").length) * ($(".dataTables_scrollBody tbody tr").length + (checkNextDBRowsExist ? (len = ((ivDatas.length - $(".dataTables_scrollBody tbody tr").length) / 4) > 1 ? len : 1) : 0)));
+    if (lazyBinding) {
+        var tableSettings = ivirDataTableApi && ivirDataTableApi.settings()[0];
+        if (tableSettings && tableSettings.oScroller) {
+            var previousDisplayLength = tableSettings._iDisplayLength;
+            ivirDataTableApi.scroller.measure(false);
+            if (tableSettings._iDisplayLength !== previousDisplayLength) {
+                ivirDataTableApi.draw(false);
+            }
+        } else {
+            try {
+                $(".dataTables_scrollBody table + div").height(($(".dataTables_scrollBody tbody").height() / $(".dataTables_scrollBody tbody tr").length) * ($(".dataTables_scrollBody tbody tr").length + (checkNextDBRowsExist ? (len = ((ivDatas.length - $(".dataTables_scrollBody tbody tr").length) / 4) > 1 ? len : 1) : 0)));
+            } catch (ex) { }
         }
-    } catch (ex) { }
+    }
 }
 
 
@@ -5176,11 +5204,9 @@ $(document).on('change', '#searchSelectColumn', function (event) {
         $(parentSearchId + " .ivirSearchFld").show();
         if (previousSearchVal != "") {
             $(parentSearchId + " .ivirSearchFld").val(previousSearchVal);
-            ivirDataTableApi
-                .search('')
-                .columns().search('')
-                .draw();
-            ivirDataTableApi.search(previousSearchVal).draw();
+            ivirDataTableApi.search(previousSearchVal);
+            ivirDataTableApi.columns().search('');
+            ivirDataTableApi.draw();
         }
     } else {
         $(parentSearchId + " .ivirSearchFld").hide();
@@ -5191,17 +5217,13 @@ $(document).on('change', '#searchSelectColumn', function (event) {
             $(parentSearchId + " #customSearchInput").val(previousSearchVal).show();
         }
         if (previousSearchVal != "") {
-            ivirDataTableApi
-                .search('')
-                .columns().search('')
-                .draw();
-
-            ivirDataTableApi
-                .columns(indexSelected)
-                .search(previousSearchVal)
-                .draw();
+            ivirDataTableApi.search('');
+            ivirDataTableApi.columns().search('');
+            ivirDataTableApi.columns(indexSelected).search(previousSearchVal);
+            ivirDataTableApi.draw();
         }
     }
+    $(".dts_label").addClass("d-none");
 });
 
 /** When user pressed a button in search field */

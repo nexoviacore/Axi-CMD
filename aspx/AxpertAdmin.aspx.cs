@@ -2758,7 +2758,7 @@ public partial class AxpertAdmin : System.Web.UI.Page
     }
 
     [WebMethod(EnableSession = true)]
-    public static string SaveCaptchaSettingsWs(string proj, string captchaEnabled, string captchLength, string captchStyle, string csrfToken)
+    public static string SaveCaptchaSettingsWs(string proj, string captchaEnabled, string captchLength, string captchStyle, string singleSignIn, string csrfToken)
     {
         var session = HttpContext.Current.Session;
         if (session == null || session["AxpertAdUser"] == null)
@@ -2768,7 +2768,7 @@ public partial class AxpertAdmin : System.Web.UI.Page
         {
             throw new SecurityException("CSRF Attack Detected!");
         }
-        if (Util.Util.CheckCrossScriptingInString(proj) || Util.Util.CheckCrossScriptingInString(captchaEnabled) || Util.Util.CheckCrossScriptingInString(captchLength) || Util.Util.CheckCrossScriptingInString(captchStyle))
+        if (Util.Util.CheckCrossScriptingInString(proj) || Util.Util.CheckCrossScriptingInString(captchaEnabled) || Util.Util.CheckCrossScriptingInString(captchLength) || Util.Util.CheckCrossScriptingInString(captchStyle) || Util.Util.CheckCrossScriptingInString(singleSignIn))
             throw new SecurityException("Invalid format.");
 
         string result = "";
@@ -2813,6 +2813,45 @@ public partial class AxpertAdmin : System.Web.UI.Page
                         MergeArrayHandling = MergeArrayHandling.Union
                     });
                     File.WriteAllText(filePath, json.ToString());
+                }
+            }
+
+            var propertiesDictSSI = new Dictionary<string, object>
+            {                
+                { "SingleSignIn", singleSignIn }
+            };
+            var propDataSSI = new Dictionary<string, object> {
+                { "AxSingleSignIn", propertiesDictSSI }
+            };
+            var appDictSSI = new Dictionary<string, object>
+            {
+                { project, propDataSSI }
+            };
+            var mainDictSSI = new Dictionary<string, object>
+            {
+                { "appsettings", appDictSSI }
+            };
+            string jsonStringSSI = JsonConvert.SerializeObject(mainDictSSI);
+            string _ScriptsPathSSI = HttpContext.Current.Application["ScriptsPath"].ToString() + "AppSettings.ini";
+            string filePathSSI = @" " + _ScriptsPathSSI + "";
+            string directoryPathSSI = Path.GetDirectoryName(filePathSSI);
+            FileInfo FilefiSSI = new FileInfo(_ScriptsPathSSI);
+            if (!FilefiSSI.Exists)
+            {
+                File.WriteAllText(_ScriptsPathSSI, jsonStringSSI);
+            }
+            else
+            {
+                string existingJson = File.ReadAllText(filePathSSI);
+                if (existingJson != "")
+                {
+                    JObject json = JObject.Parse(existingJson);
+                    JObject newData = JObject.Parse(jsonStringSSI);
+                    json.Merge(newData, new JsonMergeSettings
+                    {
+                        MergeArrayHandling = MergeArrayHandling.Union
+                    });
+                    File.WriteAllText(filePathSSI, json.ToString());
                 }
             }
 

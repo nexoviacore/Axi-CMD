@@ -48,8 +48,7 @@ public class IviewDataExport
         IviewData objIview = (IviewData)HttpContext.Current.Session[_ivKey];
         string reportHFJson = objIview.reportHF;
         string headerJson = objIview.headerJSON;
-        string ivDataResJson = objIview.ivDataRes;
-        ivDataResJson = ivDataResJson.Split(new[] { "#$♥#" }, StringSplitOptions.None)[0];
+        string ivDataResJson = MergeIviewDataPages(objIview.ivDataRes);
         logobj.CreateLog("ivDataResJson:" + ivDataResJson, HttpContext.Current.Session.SessionID, "IviewExport-" + _ivName, "");
         JObject result = new JObject();
         result["reporthf"] = JObject.Parse(reportHFJson);
@@ -105,6 +104,23 @@ public class IviewDataExport
                 {
                     hiddenColumnSet = new HashSet<string>(smartViewSettings.Split(new[] { ',' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase);
                 }
+                if (!string.IsNullOrEmpty(_params))
+                {
+                    foreach (string parameter in _params.Split('♥'))
+                    {
+                        int separatorIndex = parameter.IndexOf(':');
+                        if (separatorIndex < 0 ||
+                            !string.Equals(parameter.Substring(0, separatorIndex).Trim(), "AxHiddenColumn", StringComparison.OrdinalIgnoreCase))
+                            continue;
+
+                        foreach (string column in parameter.Substring(separatorIndex + 1).Split(','))
+                        {
+                            string columnName = column.Trim();
+                            if (columnName != "")
+                                hiddenColumnSet.Add(columnName);
+                        }
+                    }
+                }
                 ArrayList axhiddencols = new ArrayList();
                 string ivParams = string.Empty;
                 if (HttpContext.Current.Session["AxIvExportParams-" + _ivName] != null)
@@ -116,15 +132,21 @@ public class IviewDataExport
                     foreach (var pair in pairs)
                     {
                         string[] keyValue = pair.Split('♠');
+                        if (keyValue.Length < 2)
+                            continue;
                         string kyval = keyValue[1];
                         kyval = kyval.Replace("&grave;", "~");
                         kyval = kyval.Replace("&amp;", "&");
                         XElement element = new XElement(keyValue[0], kyval);
                         sbPVal.Append(element.ToString());
-                        if (keyValue[0] != "" && keyValue[0].ToLower().ToString() == "axhiddencolumn")
+                        if (string.Equals(keyValue[0], "axhiddencolumn", StringComparison.OrdinalIgnoreCase))
                         {
                             foreach (string _thiscolName in kyval.Split(','))
-                                axhiddencols.Add(_thiscolName);
+                            {
+                                string column = _thiscolName.Trim();
+                                if (column != "")
+                                    axhiddencols.Add(column);
+                            }
                         }
                     }
                     foreach (string column in axhiddencols)
@@ -136,7 +158,11 @@ public class IviewDataExport
                 {
                     string _xml = "<root>" + objIview.ParamAndLvXml + "</root>";
                     XDocument docHideColumns = XDocument.Parse(_xml);
-                    var hiddenColumns = docHideColumns.Descendants().Where(x => x.Name.LocalName.Equals("axHiddenColumn", StringComparison.OrdinalIgnoreCase)).Select(x => x.Value.Trim()).Where(x => !string.IsNullOrEmpty(x));
+                    var hiddenColumns = docHideColumns.Descendants()
+                        .Where(x => x.Name.LocalName.Equals("axHiddenColumn", StringComparison.OrdinalIgnoreCase))
+                        .SelectMany(x => x.Value.Split(','))
+                        .Select(x => x.Trim())
+                        .Where(x => !string.IsNullOrEmpty(x));
                     foreach (string column in hiddenColumns)
                     {
                         hiddenColumnSet.Add(column);
@@ -516,6 +542,79 @@ public class IviewDataExport
             throw new Exception("Invalid UNC format");
 
         return string.Format(@"\\{0}\{1}", parts[0], parts[1]);
+    }
+    private static string MergeIviewDataPages(string ivDataRes)
+    {
+        if (string.IsNullOrWhiteSpace(ivDataRes))
+            throw new InvalidOperationException("IView export data is empty.");
+
+        string[] pages = ivDataRes.Split(new[] { "♦♠♦" }, StringSplitOptions.RemoveEmptyEntries);
+        if (pages.Length == 0)
+            throw new InvalidOperationException("IView export data is empty.");
+
+        JObject mergedPage = null;
+        JArray mergedRows = new JArray();
+        JToken grandTotal = null;
+
+        foreach (string page in pages)
+        {
+            string pageJsonText = page.Trim();
+            int terminatorIndex = pageJsonText.IndexOf("#$♥#", StringComparison.Ordinal);
+            if (terminatorIndex >= 0)
+                pageJsonText = pageJsonText.Substring(0, terminatorIndex);
+
+            JObject pageJson = JObject.Parse(pageJsonText);
+            JArray pageRows = pageJson.SelectToken("data.row") as JArray;
+
+            if (mergedPage == null)
+                mergedPage = pageJson;
+
+            JToken actualPageRows = pageJson.SelectToken("actualrows.actualrows");
+            if (actualPageRows != null && actualPageRows.ToString() == "0")
+                continue;
+
+            if (pageRows != null)
+            {
+                foreach (JToken row in pageRows)
+                {
+                    JObject rowObject = row as JObject;
+                    if (rowObject != null && string.Equals((string)rowObject["axrowtype"], "gtot", StringComparison.OrdinalIgnoreCase))
+                        grandTotal = row.DeepClone();
+                    else
+                    {
+                        JToken clonedRow = row.DeepClone();
+                        JObject clonedObject = clonedRow as JObject;
+                        if (clonedObject != null && clonedObject.Property("rowno") != null)
+                            clonedObject["rowno"] = (mergedRows.Count + 1).ToString(CultureInfo.InvariantCulture);
+                        mergedRows.Add(clonedRow);
+                    }
+                }
+            }
+        }
+
+        if (grandTotal != null)
+        {
+            JObject totalRow = grandTotal as JObject;
+            if (totalRow != null && totalRow.Property("rowno") != null)
+                totalRow["rowno"] = (mergedRows.Count + 1).ToString(CultureInfo.InvariantCulture);
+            mergedRows.Add(grandTotal);
+        }
+
+        JObject data = mergedPage["data"] as JObject;
+        if (data == null)
+            throw new InvalidOperationException("IView export data does not contain a data object.");
+
+        data["row"] = mergedRows;
+
+        JObject reccount = mergedPage["reccount"] as JObject;
+        if (reccount != null)
+            reccount["reccount"] = mergedRows.Count.ToString(CultureInfo.InvariantCulture);
+
+        JObject actualrows = mergedPage["actualrows"] as JObject;
+        if (actualrows != null)
+            actualrows["actualrows"] = mergedRows.Count.ToString(CultureInfo.InvariantCulture);
+
+        return mergedPage.ToString(Newtonsoft.Json.Formatting.None);
     }
     protected static string CleanExcelValue(string input)
     {

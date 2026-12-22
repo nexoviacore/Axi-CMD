@@ -1,4 +1,4 @@
-﻿<%@ Page Language="C#" AutoEventWireup="true" CodeFile="axpfileupload.aspx.cs" Inherits="aspx_axpfileupload" %>
+<%@ Page Language="C#" AutoEventWireup="true" CodeFile="axpfileupload.aspx.cs" Inherits="aspx_axpfileupload" %>
 
 <!DOCTYPE html>
 
@@ -31,7 +31,7 @@
     <%--custom alerts end--%>
     <script src="../Js/gen.min.js?v=14" type="text/javascript"></script>
     <script src="../Js/common.min.js?v=167" type="text/javascript"></script>
-    <script src="../Js/tstruct.min.js?v=707" type="text/javascript"></script>
+    <script src="../Js/tstruct.min.js?v=721" type="text/javascript"></script>
 
     <script src="../Js/axpFileUpload.min.js?v=9" type="text/javascript"></script>
 

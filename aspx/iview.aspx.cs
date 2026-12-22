@@ -625,15 +625,14 @@ public partial class iview : System.Web.UI.Page
 
                     string strtemp = hdnparamValues.Value;
                     strtemp = strtemp.Replace("'", "quot;");
-                    System.Web.UI.ScriptManager.RegisterClientScriptBlock(Page, GetType(), "ParamValues", "<script>SetParamValues('" + strtemp + "');evalParamExprHandler();AxWaitCursor(true);ShowDimmer(true);</script>", false);
+                    System.Web.UI.ScriptManager.RegisterClientScriptBlock(Page, GetType(), "ParamValues", "SetParamValues('" + strtemp + "');evalParamExprHandler();AxWaitCursor(true);ShowDimmer(true);", true);
 
                     hdnToggleDimmer.Value = "false";
                     Session[Ivkey] = objIview;
                     Session[Ivkey + "_param"] = objParams;
 
                 }
-                //System.Web.UI.ScriptManager.RegisterClientScriptBlock(Page, GetType(), "ivDataVar", "<script>" + ivVarNode.ToString() + ";</script>", false);
-                System.Web.UI.ScriptManager.RegisterStartupScript(Page, GetType(), "ivDataVar", "<script>" + ivVarNode.ToString() + ";</script>", false);
+                System.Web.UI.ScriptManager.RegisterClientScriptBlock(Page, GetType(), "ivDataVar", ivVarNode.ToString() + ";", true);
                 if (objIview.requestJSON && !objIview.isObjFromCache && !objParams.ForceDisableCache)
                 {
                     if (flKey == null)
@@ -5535,16 +5534,33 @@ public partial class iview : System.Web.UI.Page
                         }
                         else if ((paramMOE.ToLower() == "select") & isSqlFld == true)
                         {
-                            paramHtml.Append("<td class='d-block d-sm-table-cell col-12 col-sm-4'><div class='agform pb-2 '><label for='" + parameterName + "' class='form-label col-form-label pb-1 fw-boldest paramtd1 cap '>" + paramCaption + "<span class=\"required ivparamselect\"></span></label><div class='input-group paramtd2'><select id='" + parameterName + "' name='" + parameterName + "' data-caption='" + paramCaption + "' class='form-select trySelect'  onmouseover=\"showHideTooltip(this.id);\"  " + CallValidateExpr + ">");
+                            int totalRows = arrFillList.Count;
+                            XmlNode selectResponse = baseDataNode["response"];
+                            XmlNode totalRowsNode = selectResponse == null ? null : selectResponse.SelectSingleNode("totalrows");
+                            string totalRowsValue = selectResponse != null && selectResponse.Attributes["totalrows"] != null
+                                ? selectResponse.Attributes["totalrows"].Value
+                                : (totalRowsNode == null ? null : totalRowsNode.InnerText);
+                            int parsedTotalRows;
+                            if (int.TryParse(totalRowsValue, out parsedTotalRows))
+                            {
+                                totalRows = parsedTotalRows;
+                            }
+                            int displayedRows = Math.Min(arrFillList.Count, 100);
+                            int selectedRowIndex = paramValue == "" ? -1 : arrFillList.IndexOf(paramValue);
+                            bool selectedRowOutsideInitialPage = selectedRowIndex >= 100;
+                            paramHtml.Append("<td class='d-block d-sm-table-cell col-12 col-sm-4'><div class='agform pb-2 '><label for='" + parameterName + "' class='form-label col-form-label pb-1 fw-boldest paramtd1 cap '>" + paramCaption + "<span class=\"required ivparamselect\"></span></label><div class='input-group paramtd2'><select id='" + parameterName + "' name='" + parameterName + "' data-totalrows='" + totalRows + "' class='form-select trySelect'  onmouseover=\"showHideTooltip(this.id);\"  " + CallValidateExpr + ">");
 
                             int i = 0;
                             if (arrFillList.Count == 0)
                             {
-                                paramHtml.Append("<option selected>" + Constants.EMPTYOPTION + "</option>");
+                                paramHtml.Append("<option value=\"\" selected>" + Constants.EMPTYOPTION + "</option>");
                             }
-                            for (i = 0; i <= arrFillList.Count - 1; i++)
+                            for (int displayIndex = 0; displayIndex < displayedRows; displayIndex++)
                             {
-                                if (i == 0)
+                                i = selectedRowOutsideInitialPage && displayIndex == displayedRows - 1
+                                    ? selectedRowIndex
+                                    : displayIndex;
+                                if (displayIndex == 0)
                                 {
                                     paramHtml.Append("<option value=\"\" " + arrFillListDataAttr[i] + " >" + Constants.EMPTYOPTION + "</option>");
                                 }
@@ -5571,7 +5587,11 @@ public partial class iview : System.Web.UI.Page
                         }
                         else if (paramMOE.ToLower() == "select" & isSqlFld == false)
                         {
-                            paramHtml.Append("<td class='d-block d-sm-table-cell col-12 col-sm-4'><div class='agform pb-2 '><label for='" + parameterName + "' class='form-label col-form-label pb-1 fw-boldest paramtd1 cap '>" + paramCaption + "<span class=\"required ivparamselect\"></span></label><div class='input-group paramtd2'><select id='" + parameterName + "' name='" + parameterName + "' data-caption='" + paramCaption + "' class='form-select trySelect' " + CallValidateExpr + " ></select></div></div></td>");
+                            XmlNode sqlNode = baseDataNode["a11"];
+                            string sqlSelectMarker = sqlNode != null && sqlNode.InnerText != string.Empty
+                                ? " data-remote-sql-select='true'"
+                                : string.Empty;
+                            paramHtml.Append("<td class='d-block d-sm-table-cell col-12 col-sm-4'><div class='agform pb-2 '><label for='" + parameterName + "' class='form-label col-form-label pb-1 fw-boldest paramtd1 cap '>" + paramCaption + "<span class=\"required ivparamselect\"></span></label><div class='input-group paramtd2'><select id='" + parameterName + "' name='" + parameterName + "' data-caption='" + paramCaption + "'" + sqlSelectMarker + " class='form-select trySelect' " + CallValidateExpr + " ></select></div></div></td>");
                         }
                         else if (((paramMOE.ToLower() == "multi select")))
                         {
@@ -7036,13 +7056,13 @@ public partial class iview : System.Web.UI.Page
         catch (Exception ex)
         {
         }
+        fieldValue = "";
         fieldValue = utilGlo.CheckSpecialChars(fieldValue);
         string iXml = string.Empty;
         string filename = "iviewpicklist-" + iviewName;
         LogFile.Log logobj = new LogFile.Log();
         ASBExt.WebServiceExt asbExt = new ASBExt.WebServiceExt();
         string errlog = logobj.CreateLog("", HttpContext.Current.Session["nsessionid"].ToString(), filename, "");
-        fieldValue = "";
         iXml = iXml + "<sqlresultset axpapp=\"" + HttpContext.Current.Session["project"] + "\" value=\"" + fieldValue + "\" sessionid= \"" + HttpContext.Current.Session["nsessionid"] + "\" pname =\"" + fieldName + "\" trace=\"" + errlog + "\" user=\"" + HttpContext.Current.Session["user"] + "\" ivname=\"" + iviewName + "\" pageno =\"" + pageNo + "\" pagesize=\"" + pageSize + "\" appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + HttpContext.Current.Session["username"].ToString() + "'>";
         if (pickDepParams != string.Empty)
             iXml = iXml + "<varlist>" + pickDepParams + "</varlist>";

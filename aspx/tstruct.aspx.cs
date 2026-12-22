@@ -1746,6 +1746,7 @@ public partial class Tstruct : System.Web.UI.Page
     private void WriteTstJsArrayDef(TStructDef strObj)
     {
         tstJsArrays.Append("<script type='text/javascript'>");
+        tstJsArrays.Append("var isDoFormLoadWSCalled = false;");
         if (strObj.tstHyperLink)
         {
             tstJsArrays.Append("var HLinkPop = new Array();var HLinkName = new Array();var HLinkSource = new Array();var HLinkLoad = new Array();var HLinkParamName = new Array();var HLinkParamValue = new Array();");
@@ -5407,6 +5408,7 @@ public partial class Tstruct : System.Web.UI.Page
         UpdateParamsFrmQueryStr();
         string dvRefreshFromLoadModern = "false";
         bool wsPerfFormLoad = strObj.wsPerfFormLoadCall;
+        bool isDoFormLoadWSCalled = false;
         bool isDoFormload = false;
         bool isFormload = false;
         ASB.WebService objws = new ASB.WebService();
@@ -5580,6 +5582,7 @@ public partial class Tstruct : System.Web.UI.Page
                     AxDisplayAutoGenVal = "false";
                     wsPerfFormLoad = true;
                     loadRes = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, structRes);
+                    isDoFormLoadWSCalled = true;
                     requestProcess_logtime += loadRes.Split('♠')[0];
                     loadRes = loadRes.Split('♠')[1];
                     loadRes = GetConfigDataVars(strObj, loadRes, transId);
@@ -5601,6 +5604,7 @@ public partial class Tstruct : System.Web.UI.Page
                     if (loadRes == string.Empty || loadRes == "true")
                     {
                         loadRes = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, structRes);
+                        isDoFormLoadWSCalled = true;
                         requestProcess_logtime += loadRes.Split('♠')[0];
                         loadRes = loadRes.Split('♠')[1];
                         loadRes = GetConfigDataVars(strObj, loadRes, transId);
@@ -5801,7 +5805,7 @@ public partial class Tstruct : System.Web.UI.Page
             strObjwsPerfEvalExpClient = string.Join("','", strObj.wsPerfEvalExpClient.Split(','));
         StringBuilder regTransIdRecId = new StringBuilder();
         regTransIdRecId.Append("<script language='javascript' type='text/javascript'>");
-        regTransIdRecId.Append("transid = '" + transId + "';recordid = '" + rid + "';gl_language = '" + language + "';" + draftLoadStr + "var tstDataId='" + hdnDataObjId.Value + "';var axTheme='" + Session["themeColor"].ToString() + "';AxIsTstructCached =" + isTstructCached.ToString().ToLower() + "; displayAutoGenVal='" + AxDisplayAutoGenVal + "';var axpRefreshParent='" + axpRefreshParent + "';var axpRefSelect='" + axRefreshSelect + "';var axpRefSelectID='" + axRefreshSelectID + "';var axpSrcSelectID='" + axSrcSelectID + "';var axRefreshSelectType='" + axRefreshSelectType + "';var wsPerfFormLoadCall=" + wsPerfFormLoad.ToString().ToLower() + ";var wsPerfEnabled=" + strObj.wsPerfEnabled.ToString().ToLower() + ";var wsPerfFields=['" + strObjwsPerfFields + "'];");
+        regTransIdRecId.Append("transid = '" + transId + "';recordid = '" + rid + "';gl_language = '" + language + "';" + draftLoadStr + "var tstDataId='" + hdnDataObjId.Value + "';var axTheme='" + Session["themeColor"].ToString() + "';AxIsTstructCached =" + isTstructCached.ToString().ToLower() + "; displayAutoGenVal='" + AxDisplayAutoGenVal + "';var axpRefreshParent='" + axpRefreshParent + "';var axpRefSelect='" + axRefreshSelect + "';var axpRefSelectID='" + axRefreshSelectID + "';var axpSrcSelectID='" + axSrcSelectID + "';var axRefreshSelectType='" + axRefreshSelectType + "';var wsPerfFormLoadCall=" + wsPerfFormLoad.ToString().ToLower() + ";isDoFormLoadWSCalled=" + isDoFormLoadWSCalled.ToString().ToLower() + ";var wsPerfEnabled=" + strObj.wsPerfEnabled.ToString().ToLower() + ";var wsPerfFields=['" + strObjwsPerfFields + "'];");
         if (strObj.wsPerfFGDcName != null && strObj.wsPerfFGDcName.Count() > 0)
             regTransIdRecId.Append("var wsPerfFGDcName =['" + string.Join("','", strObj.wsPerfFGDcName) + "'];");
         if (wsPerfFormLoad == false || AxMemVarClient == "true" || ConfigDataClient == "true")
@@ -7394,6 +7398,7 @@ public partial class Tstruct : System.Web.UI.Page
         string _creataxiflag = string.Empty;
         string AxDisplayAutoGenVal = HttpContext.Current.Session["AxDisplayAutoGenVal"].ToString();
         bool wsPerfFormLoad = false;
+        bool isDoFormLoadWSCalled = false;
         try
         {
             if (HttpContext.Current.Session["ExpFldsForAxVarsandCOnfig"] != null)
@@ -7500,6 +7505,7 @@ public partial class Tstruct : System.Web.UI.Page
             if ((isTstParamLoad == "true" || (isTstParamLoad == "false" && strObj.wsPerfFormLoadCall) || iswsPerfFGDcName) && isDraft != "true" && !isDraft.StartsWith("true♦"))
             {
                 result = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, strObj.structRes);
+                isDoFormLoadWSCalled = true;
                 requestProcess_logtime += result.Split('♠')[0];
                 result = result.Split('♠')[1];
                 result = GetConfigDataVarsNew(strObj, result, transId);
@@ -7556,6 +7562,7 @@ public partial class Tstruct : System.Web.UI.Page
                 if (result == string.Empty || result == "true")
                 {
                     result = objWebServiceExt.CallDoFormLoadWS(transId, loadXml, strObj.structRes);
+                    isDoFormLoadWSCalled = true;
                     requestProcess_logtime += result.Split('♠')[0];
                     result = result.Split('♠')[1];
                     result = GetConfigDataVarsNew(strObj, result, transId);
@@ -7718,6 +7725,7 @@ public partial class Tstruct : System.Web.UI.Page
             tstVarScript = wsPerfFormLoad.ToString().ToLower() + ";";
             tstVarScript += strObjwsPerfEvalExpClient + ";";
             tstVarScript += strDataObj.attachDir + ";" + _strParamNamevals;
+            tstVarScript += ";" + isDoFormLoadWSCalled.ToString().ToLower();
 
             string thisResult = key + "*$*" + result;
             DateTime sTime2 = DateTime.Now;
@@ -9679,7 +9687,7 @@ public partial class Tstruct : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static object renderHtmlPagesFiles(string htmlFileName, string[] cssFileName, string[] jsFileName, bool getTemplate)
+    public static object renderHtmlPagesFiles(string htmlFileName, string[] cssFileName, string[] jsFileName, bool getTemplate, string pageNo)
     {
         if (HttpContext.Current.Session["project"] == null)
             throw new Exception("SESSION_TIMEOUT");
@@ -9703,7 +9711,7 @@ public partial class Tstruct : System.Web.UI.Page
         {
             try
             {
-                cssFiles.Add(css, File.ReadAllText(GetSafePath(cssFileDir, css, new[] { ".css" })));
+                cssFiles.Add(css, File.ReadAllText(GetPageAssetPath(cssFileDir, css, pageNo, new[] { ".css" })));
             }
             catch (Exception ex)
             { }
@@ -9714,7 +9722,7 @@ public partial class Tstruct : System.Web.UI.Page
         {
             try
             {
-                jsFiles.Add(js, File.ReadAllText(GetSafePath(jsFileDir, js, new[] { ".js" })));
+                jsFiles.Add(js, File.ReadAllText(GetPageAssetPath(jsFileDir, js, pageNo, new[] { ".js" })));
             }
             catch (Exception ex)
             { }
@@ -9724,7 +9732,7 @@ public partial class Tstruct : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static object renderHtmlPagesFilesReact(string htmlFileName, string[] cssFileName, string[] jsFileName, bool getTemplate)
+    public static object renderHtmlPagesFilesReact(string htmlFileName, string[] cssFileName, string[] jsFileName, bool getTemplate, string pageNo)
     {
         if (HttpContext.Current.Session["project"] == null)
             throw new Exception("SESSION_TIMEOUT");
@@ -9751,7 +9759,7 @@ public partial class Tstruct : System.Web.UI.Page
         {
             try
             {
-                cssFiles.Add(css, File.ReadAllText(GetSafePath(cssFileDir, css, new[] { ".css" })));
+                cssFiles.Add(css, File.ReadAllText(GetPageAssetPath(cssFileDir, css, pageNo, new[] { ".css" })));
             }
             catch (Exception ex)
             { }
@@ -9762,7 +9770,7 @@ public partial class Tstruct : System.Web.UI.Page
         {
             try
             {
-                jsFiles.Add(js, File.ReadAllText(GetSafePath(jsFileDir, js, new[] { ".jsx" })));
+                jsFiles.Add(js, File.ReadAllText(GetPageAssetPath(jsFileDir, js, pageNo, new[] { ".jsx" })));
             }
             catch (Exception ex)
             { }
@@ -9898,7 +9906,7 @@ public partial class Tstruct : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static string htmlPagePublish(string htmlContent, string[] cssFileName, string[] cssContents, string[] jsFileName, string[] jsContents, string pageCaption, bool addToMenu, string pageNo, bool isNewPage)
+    public static string htmlPagePublish(string htmlContent, string[] cssFileName, string[] cssContents, string[] jsFileName, string[] jsContents, string[] imageFileName, string[] imageContents, string[] removedImageFileName, string pageCaption, bool addToMenu, string pageNo, bool isNewPage)
     {
         Util.Util util = new Util.Util();
         if (HttpContext.Current.Session["project"] == null)
@@ -9919,6 +9927,7 @@ public partial class Tstruct : System.Web.UI.Page
             string projName = HttpContext.Current.Session["project"].ToString();
             string cssFileDir = axpertWebDir + projName + "\\HTMLPages\\css\\";
             string jsFileDir = axpertWebDir + projName + "\\HTMLPages\\js\\";
+            string imageFileDir = axpertWebDir + projName + "\\HTMLPages\\images\\";
             string htmlFileDir = axpertWebDir + projName + "\\HTMLPages\\";
 
             if (cssFileName.Length != cssContents.Length)
@@ -9927,11 +9936,45 @@ public partial class Tstruct : System.Web.UI.Page
             if (jsFileName.Length != jsContents.Length)
                 throw new Exception("JS file/content mismatch");
 
+            if (imageFileName.Length != imageContents.Length)
+                throw new Exception("Image file/content mismatch");
+
+            var imagePaths = new List<string>();
+            var imageBytes = new List<byte[]>();
+            string[] allowedImageExtensions = { ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp" };
+            string imageRoot = Path.GetFullPath(imageFileDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            for (int k = 0; k < imageFileName.Length; k++)
+            {
+                string imageName = imageFileName[k];
+                if (string.IsNullOrWhiteSpace(imageName) ||
+                    !string.Equals(Path.GetFileName(imageName), imageName, StringComparison.Ordinal) ||
+                    imageName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    imageName.EndsWith(" ", StringComparison.Ordinal) ||
+                    imageName.EndsWith(".", StringComparison.Ordinal))
+                    throw new Exception("Invalid image filename");
+
+                string imageExt = Path.GetExtension(imageName).ToLowerInvariant();
+                if (!allowedImageExtensions.Contains(imageExt))
+                    throw new Exception("Invalid image file extension");
+
+                string imagePath = Path.GetFullPath(Path.Combine(imageFileDir, imageName));
+                if (!imagePath.StartsWith(imageRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Image path traversal blocked");
+
+                byte[] content = Convert.FromBase64String(imageContents[k]);
+                if (content.Length == 0)
+                    throw new Exception("Image content is empty");
+
+                imagePaths.Add(imagePath);
+                imageBytes.Add(content);
+            }
+
             int i = 0, j = 0;
             foreach (string Name in cssFileName)
             {
                 //string cssFile = cssFileDir + Name;
-                string cssFile = GetSafePath(cssFileDir, Name, new[] { ".css" });
+                string assetName = HtmlPageAssetHelper.NormalizePageAssetFileName(Name, pageNo);
+                string cssFile = GetSafePath(cssFileDir, assetName, new[] { ".css" });
                 DirectoryInfo dir = new DirectoryInfo(cssFileDir);
                 if (!dir.Exists)
                 {
@@ -9948,7 +9991,7 @@ public partial class Tstruct : System.Web.UI.Page
                         File.Create(cssFile).Close();
                     }
                 }
-                string ext = Path.GetExtension(Name).ToLowerInvariant();
+                string ext = Path.GetExtension(assetName).ToLowerInvariant();
                 ValidateContent(cssContents[i], ext);
                 using (StreamWriter writer = new StreamWriter(cssFile, false))
                 {
@@ -9959,7 +10002,8 @@ public partial class Tstruct : System.Web.UI.Page
             foreach (string Name in jsFileName)
             {
                 //string jsFile = jsFileDir + Name;
-                string jsFile = GetSafePath(jsFileDir, Name, new[] { ".js" });
+                string assetName = HtmlPageAssetHelper.NormalizePageAssetFileName(Name, pageNo);
+                string jsFile = GetSafePath(jsFileDir, assetName, new[] { ".js" });
                 DirectoryInfo dir = new DirectoryInfo(jsFileDir);
                 if (!dir.Exists)
                 {
@@ -9977,7 +10021,7 @@ public partial class Tstruct : System.Web.UI.Page
                     }
 
                 }
-                string ext = Path.GetExtension(Name).ToLowerInvariant();
+                string ext = Path.GetExtension(assetName).ToLowerInvariant();
                 ValidateContent(jsContents[j], ext);
                 using (StreamWriter writer = new StreamWriter(jsFile, false))
                 {
@@ -9986,9 +10030,17 @@ public partial class Tstruct : System.Web.UI.Page
                 }
             }
 
+            if (imagePaths.Count > 0)
+            {
+                Directory.CreateDirectory(imageFileDir);
+                for (int k = 0; k < imagePaths.Count; k++)
+                    File.WriteAllBytes(imagePaths[k], imageBytes[k]);
+            }
+            HtmlPageImageHelper.DeleteRemovedImages(false, imageFileDir, removedImageFileName);
+
             //string htmlFile = htmlFileDir + pageName;
             string htmlFile = GetSafePath(htmlFileDir, pageName, new[] { ".html" });
-            htmlContent = util.ReverseCheckSpecialChars(htmlContent);
+            htmlContent = HtmlPageAssetHelper.NormalizePageAssetReferences(util.ReverseCheckSpecialChars(htmlContent), pageNo);
             DirectoryInfo di = new DirectoryInfo(htmlFileDir);
             if (!di.Exists)
             {
@@ -10028,7 +10080,7 @@ public partial class Tstruct : System.Web.UI.Page
     }
 
     [WebMethod]
-    public static string reactPagePublish(string htmlContent, string[] cssFileName, string[] cssContents, string[] jsFileName, string[] jsContents, string pageCaption, bool addToMenu, string pageNo, bool isNewPage)
+    public static string reactPagePublish(string htmlContent, string[] cssFileName, string[] cssContents, string[] jsFileName, string[] jsContents, string[] imageFileName,     string[] imageContents, string[] removedImageFileName, string pageCaption, bool addToMenu, string pageNo, bool isNewPage)
     {
         Util.Util util = new Util.Util();
         if (HttpContext.Current.Session["project"] == null)
@@ -10048,6 +10100,7 @@ public partial class Tstruct : System.Web.UI.Page
             string projName = HttpContext.Current.Session["project"].ToString();
             string cssFileDir = axpertWebDir + "\\ReactPages\\" + projName + "\\css\\";
             string jsFileDir = axpertWebDir + "\\ReactPages\\" + projName + "\\js\\";
+            string imageFileDir = Path.Combine(axpertWebDir, "ReactPages", projName, "images");
             string htmlFileDir = axpertWebDir + "\\ReactPages\\" + projName;
 
             if (cssFileName.Length != cssContents.Length)
@@ -10056,11 +10109,47 @@ public partial class Tstruct : System.Web.UI.Page
             if (jsFileName.Length != jsContents.Length)
                 throw new Exception("JS file/content mismatch");
 
+            imageFileName = imageFileName ?? new string[0];
+            imageContents = imageContents ?? new string[0];
+            if (imageFileName.Length != imageContents.Length)
+                throw new Exception("Image file/content mismatch");
+
+            var imagePaths = new List<string>();
+            var imageBytes = new List<byte[]>();
+            string[] allowedImageExtensions = { ".bmp", ".gif", ".ico", ".jpeg", ".jpg", ".png", ".svg", ".tif", ".tiff", ".webp" };
+            string imageRoot = Path.GetFullPath(imageFileDir).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
+            for (int k = 0; k < imageFileName.Length; k++)
+            {
+                string imageName = imageFileName[k];
+                if (string.IsNullOrWhiteSpace(imageName) ||
+                    !string.Equals(Path.GetFileName(imageName), imageName, StringComparison.Ordinal) ||
+                    imageName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 ||
+                    imageName.EndsWith(" ", StringComparison.Ordinal) ||
+                    imageName.EndsWith(".", StringComparison.Ordinal))
+                    throw new Exception("Invalid image filename");
+
+                string imageExt = Path.GetExtension(imageName).ToLowerInvariant();
+                if (!allowedImageExtensions.Contains(imageExt))
+                    throw new Exception("Invalid image file extension");
+
+                string imagePath = Path.GetFullPath(Path.Combine(imageFileDir, imageName));
+                if (!imagePath.StartsWith(imageRoot, StringComparison.OrdinalIgnoreCase))
+                    throw new Exception("Image path traversal blocked");
+
+                byte[] content = Convert.FromBase64String(imageContents[k]);
+                if (content.Length == 0)
+                    throw new Exception("Image content is empty");
+
+                imagePaths.Add(imagePath);
+                imageBytes.Add(content);
+            }
+
             int i = 0, j = 0;
             foreach (string Name in cssFileName)
             {
                 //string cssFile = cssFileDir + Name;
-                string cssFile = GetSafePath(cssFileDir, Name, new[] { ".css" });
+                string assetName = HtmlPageAssetHelper.NormalizePageAssetFileName(Name, pageNo);
+                string cssFile = GetSafePath(cssFileDir, assetName, new[] { ".css" });
                 DirectoryInfo dir = new DirectoryInfo(cssFileDir);
                 if (!dir.Exists)
                 {
@@ -10077,7 +10166,7 @@ public partial class Tstruct : System.Web.UI.Page
                         File.Create(cssFile).Close();
                     }
                 }
-                string ext = Path.GetExtension(Name).ToLowerInvariant();
+                string ext = Path.GetExtension(assetName).ToLowerInvariant();
                 ValidateContent(cssContents[i], ext);
                 using (StreamWriter writer = new StreamWriter(cssFile, false))
                 {
@@ -10088,7 +10177,8 @@ public partial class Tstruct : System.Web.UI.Page
             foreach (string Name in jsFileName)
             {
                 //string jsFile = jsFileDir + Name;
-                string jsFile = GetSafePath(jsFileDir, Name, new[] { ".jsx" });
+                string assetName = HtmlPageAssetHelper.NormalizePageAssetFileName(Name, pageNo);
+                string jsFile = GetSafePath(jsFileDir, assetName, new[] { ".jsx" });
                 DirectoryInfo dir = new DirectoryInfo(jsFileDir);
                 if (!dir.Exists)
                 {
@@ -10106,7 +10196,7 @@ public partial class Tstruct : System.Web.UI.Page
                     }
 
                 }
-                string ext = Path.GetExtension(Name).ToLowerInvariant();
+                string ext = Path.GetExtension(assetName).ToLowerInvariant();
                 ValidateContent(jsContents[j], ext);
                 using (StreamWriter writer = new StreamWriter(jsFile, false))
                 {
@@ -10114,8 +10204,16 @@ public partial class Tstruct : System.Web.UI.Page
                     writer.Flush();
                 }
             }
+            if (imagePaths.Count > 0)
+            {
+                Directory.CreateDirectory(imageFileDir);
+                for (int k = 0; k < imagePaths.Count; k++)
+                    File.WriteAllBytes(imagePaths[k], imageBytes[k]);
+            }
+            HtmlPageImageHelper.DeleteRemovedImages(true, imageFileDir, removedImageFileName);
+
             string htmlFile = GetSafePath(htmlFileDir, pageName, new[] { ".html" });
-            htmlContent = util.ReverseCheckSpecialChars(htmlContent);
+            htmlContent = HtmlPageAssetHelper.PrepareReactPageHtml(util.ReverseCheckSpecialChars(htmlContent), pageNo);
             DirectoryInfo di = new DirectoryInfo(htmlFileDir);
             if (!di.Exists)
             {
@@ -10170,6 +10268,16 @@ public partial class Tstruct : System.Web.UI.Page
             throw new Exception("Path traversal blocked");
 
         return fullPath;
+    }
+    private static string GetPageAssetPath(string baseDir, string fileName, string pageNo, string[] allowedExt)
+    {
+        string assetPath = GetSafePath(baseDir, fileName, allowedExt);
+        if (File.Exists(assetPath) || string.IsNullOrWhiteSpace(pageNo))
+            return assetPath;
+
+        string extension = Path.GetExtension(fileName);
+        string legacyFileName = Path.GetFileNameWithoutExtension(fileName) + "_" + pageNo + extension;
+        return GetSafePath(baseDir, legacyFileName, allowedExt);
     }
     private static void ValidateContent(string content, string ext)
     {

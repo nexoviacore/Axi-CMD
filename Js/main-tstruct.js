@@ -1279,6 +1279,25 @@ function GenTstHtmlLocalStorage() {
     } catch (ex) { }
 }
 
+function ResetDoFormLoadFlagInCachedHtml(html, resetPerfVars) {
+    if (typeof html != "string" || html == "")
+        return html;
+
+    html = html.replace(/(\bisDoFormLoadWSCalled\s*=\s*)true\b/gi, "$1false");
+    if (resetPerfVars) {
+        var resultParts = html.split("*$*");
+        if (resultParts.length > 2) {
+            var perfVars = resultParts[2].split(";");
+            if (perfVars.length > 5) {
+                perfVars[5] = "false";
+                resultParts[2] = perfVars.join(";");
+                html = resultParts.join("*$*");
+            }
+        }
+    }
+    return html;
+}
+
 function StoreTstHmtlLoad() {   
     let _thsiifId = window.frameElement.id;
     if (_thsiifId.startsWith("axMultiiframe_"))
@@ -1292,8 +1311,10 @@ function StoreTstHmtlLoad() {
         let _formLoadRes = $("#hdnTstHtmLs").val();
         _formLoadRes += "♦♠♣♥" + $('.subres').html();
         _formLoadRes = _formLoadRes.replace(/var\s+LoadResult\s*=\s*(['"`])[\s\S]*?\1\s*;/gi, "var LoadResult = '';");
+        _formLoadRes = ResetDoFormLoadFlagInCachedHtml(_formLoadRes, true);
         $("#hdnTstHtmLs").val('');
         var serializedContent = new XMLSerializer().serializeToString(callParentNew("originalContent"));
+        serializedContent = ResetDoFormLoadFlagInCachedHtml(serializedContent);
         var _finalTstHtml = serializedContent + '♠♠♠' + _formLoadRes;
         try {
             let _thisKey = callParentNew("getKeysWithPrefix(tstHtml♠" + transid + "-" + appSUrl + "♥)", "function");
@@ -2138,7 +2159,7 @@ function LoadEvents(dvId) {
         noCalendar: true,
         dateFormat: "h:i K",
         disableMobile: "true",
-        //allowInput: true,
+        allowInput: true,
         wrap: true,
         clickOpens: false,  
         onReady: function (selectedDates, dateStr, instance) {
@@ -2152,14 +2173,30 @@ function LoadEvents(dvId) {
             $input.on("click", function () {
                 instance.open();
             });
-            $input.on("keydown", function () {
-                instance.open();
+            $input.on("input", function () {
+                if (!this.value.trim() && instance.selectedDates.length) {
+                    instance.clear(false);
+                }
+            });
+            $input.on("keydown", function (event) {
+                if (event.key === "ArrowDown" || event.keyCode === 40) {
+                    event.preventDefault();
+                    if (!instance.isOpen) {
+                        instance.open();
+                    }
+                    if (instance.hourElement) {
+                        instance.hourElement.focus();
+                        instance.hourElement.select();
+                    }
+                }
             });
         },
         onPreCalendarPosition: function (selectedDates, dateStr, instance) {
             let _thisfpVal = $(instance.element).find("input").val();
-            if (_thisfpVal != "")
+            if (_thisfpVal && _thisfpVal.trim() !== "")
                 instance.setDate(_thisfpVal);
+            else
+                instance.clear(false);
         },
         onOpen: function (selectedDates, dateStr, instance) {
             MainFocus($(instance.element).find("input"));
@@ -2183,7 +2220,7 @@ function LoadEvents(dvId) {
         dateFormat: "H:i",
         time_24hr: true,
         disableMobile: "true",
-        //allowInput: true,
+        allowInput: true,
         wrap: true,
         clickOpens: false,
         onReady: function (selectedDates, dateStr, instance) {
@@ -2197,14 +2234,30 @@ function LoadEvents(dvId) {
             $input.on("click", function () {
                 instance.open();
             });
-            $input.on("keydown", function () {
-                instance.open();
+            $input.on("input", function () {
+                if (!this.value.trim() && instance.selectedDates.length) {
+                    instance.clear(false);
+                }
+            });
+            $input.on("keydown", function (event) {
+                if (event.key === "ArrowDown" || event.keyCode === 40) {
+                    event.preventDefault();
+                    if (!instance.isOpen) {
+                        instance.open();
+                    }
+                    if (instance.hourElement) {
+                        instance.hourElement.focus();
+                        instance.hourElement.select();
+                    }
+                }
             });
         },
         onPreCalendarPosition: function (selectedDates, dateStr, instance) {
             let _thisfpVal = $(instance.element).find("input").val();
-            if (_thisfpVal != "")
+            if (_thisfpVal && _thisfpVal.trim() !== "")
                 instance.setDate(_thisfpVal);
+            else
+                instance.clear(false);
         },
         onOpen: function (selectedDates, dateStr, instance) {
             MainFocus($(instance.element).find("input"));
@@ -2248,17 +2301,7 @@ function LoadEvents(dvId) {
             "height": (isMobile ? gsiPX + 10 : gsiPX).toString() + "px"
         };
         if (typeof CKEDITOR.instances[$(ui).find("textarea").attr("id")] != "undefined") {
-            //var ckHeight = CKEDITOR.instances[$(currentElm).attr("id")].resize( '100%', gsiHeight.height, true );
-            try {
-                var _this = CKEDITOR.instances[$(ui).find("textarea").attr("id")];
-                if (!staticRunMode) {
-                    _this.resize('100%', gsiPX);
-                } else {
-                    _this.resize('100%', ($(_this.ui.contentsElement.$).parents(".grid-stack-item-content").height() - $(_this.ui.contentsElement.$).parents(".grid-stack-item-content").children(".fld-wrap3").outerHeight(true) - 2) - $(_this.ui.contentsElement.$).siblings().toArray().reduce((total, elm) => {
-                        return total = total + $(elm).outerHeight(true);
-                    }, 0), true);
-                }
-            } catch (error) { }
+            resizeGridStackCalcEditor(CKEDITOR.instances[$(ui).find("textarea").attr("id")], gsiPX);
         }
     });
 
@@ -2989,10 +3032,12 @@ function FocusOnFirstField(dcno) {
                         if (typeof _thisId != "undefined" && _thisId != "") {
                             let _fldName = GetFieldsName(_thisId);
                             let _fldInd = GetFieldIndex(_fldName);
-                            let _fldAEmpty = GetFieldProp(_fldInd, 'allowEmpty');
-                            let _thidVal = GetFieldValueNew(_thisId);
-                            if (_fldAEmpty == "F" && _thidVal == "") {
-                                $(`#${_thisId}`).siblings('select:enabled').select2('open');
+                            if (_fldInd != -1) {
+                                let _fldAEmpty = GetFieldProp(_fldInd, 'allowEmpty');
+                                let _thidVal = GetFieldValueNew(_thisId);
+                                if (_fldAEmpty == "F" && _thidVal == "") {
+                                    $(`#${_thisId}`).siblings('select:enabled').select2('open');
+                                }
                             }
                         }
                         return focusObj;
@@ -12296,6 +12341,9 @@ function DropzoneGridInit(dvId) {
                 _uploadFileTypes = _uploadFileTypes == "" ? allowVideoFile : _uploadFileTypes + "," + allowVideoFile;
         }
 
+        if (typeof transid == "string" && ["sect", "a__rp"].indexOf(transid.toLowerCase()) > -1)
+            _uploadFileTypes = "bmp,gif,ico,jpeg,jpg,png,svg,tif,tiff,webp";
+
         var myDropzone = new Dropzone(id, { // Make the whole body a dropzone
             url: url + `TstGridFileUpload.ashx?thisFld=${$(id).attr("id").substr(9)}&filePath=${$("#" + funame + "path" + $(id).attr("id").substring($(id).attr("id").lastIndexOf("F") - 3)).val() == undefined ? "nofield" : $("#" + funame + "path" + $(id).attr("id").substring($(id).attr("id").lastIndexOf("F") - 3)).val()}&dcNo=${GetFieldsDcNo($(id).attr("id"))}&attFldName=${funame}&attTransId=${transid}&rcId=${recordid}&upldFiles=${_valFiles}&AxtstAFSDB=${AxtstAFSDB}&fileExt=${_uploadFileTypes}&dummyRowEdit=${gridRowEditOnLoad}&protectFile=${protectFile}`,
             maxFilesize: attachmentSizeMB, // Max filesize in MB
@@ -12433,6 +12481,19 @@ function DropzoneGridInit(dvId) {
                     var fRowNo = GetFieldsRowNo(fuInpId);
                     var dcNo = GetFieldsDcNo(fuInpId);
                     var fldDbRow = GetDbRowNo(fRowNo, dcNo);
+                    if (typeof transid != "undefined" && (transid == "sect" || transid == "a__rp") && dcNo == "3") {
+                        var imageRow = $("#gridrowWrap" + dcNo + "-" + fRowNo);
+                        var imageFileType = (imageRow.find("[id^='filetype']").val() || "").toLowerCase();
+                        var imageFileName = imageRow.find("[id^='filename']");
+                        var uploadedImageName = zipFileName != "" ? zipFileName : progress.name;
+                        if (imageFileType == "image" && imageFileName.length > 0 && uploadedImageName != "") {
+                            var imageFileNameId = imageFileName.attr("id");
+                            imageFileName.val(uploadedImageName);
+                            SetFieldValue(imageFileNameId, uploadedImageName);
+                            UpdateFieldArray(imageFileNameId, GetFieldsRowNo(imageFileNameId), uploadedImageName, "parent", "");
+                            UpdateAllFieldValues(imageFileNameId, uploadedImageName);
+                        }
+                    }
                     UpdateFieldArray(fuInpId, fldDbRow, fuInpVal, "parent", "");
                     UpdateAllFieldValues(fuInpId, fuInpVal);
                     try {
@@ -12608,6 +12669,12 @@ $j(document).off("click", ".gridHeaderSwitch").on("click", ".gridHeaderSwitch", 
         GetDcStateValue(_thisDicId, 'T');
         setTimeout(function () {
             ExpFldsonDcExpand(_thisDicId);
+            if (typeof TabDCs != "undefined" && TabDCs.some(function (tabDcNo) {
+                return tabDcNo.toString() == _thisDicId;
+            })) {
+                allRtfTextAreasTab(_thisDicId);
+                clearHiddenGridstack("divDc" + _thisDicId, false, true);
+            }
         }, 0);
     } else {
         var isRecLoad = false;
@@ -13529,6 +13596,7 @@ function tstHtmlDummyLoad(_transid) {
         }
         let appSUrl = top.window.location.href.toLowerCase().substring("0", top.window.location.href.indexOf("/aspx/"));
         var _finalTstHtml = $("#hdntstHtmlDummy").val();
+        _finalTstHtml = ResetDoFormLoadFlagInCachedHtml(_finalTstHtml);
         $("#hdntstHtmlDummy").val('');
         try {
             let _thisKey = callParentNew("getKeysWithPrefix(tstHtml♠" + _transid + "-" + appSUrl + "♥)", "function");

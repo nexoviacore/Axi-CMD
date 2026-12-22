@@ -3698,6 +3698,14 @@ public class TStructData
         }
         else
         {
+            if (AxActiveAction == "iRemove" && transid == "axvar")
+            {
+                s = s.Replace("<root ", "<root webaxpapp='" + project + "axdef' ");
+                string webaxpAppscon = HttpContext.Current.Session["axApps"].ToString();
+                webaxpAppscon = webaxpAppscon.Replace("<" + project + ">", "<" + project + "axdef>");
+                webaxpAppscon = webaxpAppscon.Replace("</" + project + ">", "</" + project + "axdef>");
+                s = s.Replace("</root>", webaxpAppscon + "</root>");
+            }
             filename = "Action-" + transid;
             logobj.CreateLog("Call to RemoteDoAction Web Service", sessionid, filename, "");
 

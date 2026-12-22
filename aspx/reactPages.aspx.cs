@@ -411,7 +411,7 @@ public partial class aspx_reactPages : System.Web.UI.Page
 
             string errorLog = logobj.CreateLog("CallGetFileNames - Call Get React File Name Get Choices", sessionId, "ReactPage", "new", "true");
             string inputXML = "<sqlresultset axpapp='" + projectName + "' sessionid='" + sessionId + "' trace='" + errorLog + "' appsessionkey='" + HttpContext.Current.Session["AppSessionKey"].ToString() + "' username='" + userName + "' ><sql>";
-            sqlQuery = "SELECT a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src FROM axpdef_react_html a JOIN axpdef_reacthdr c ON a.axpdef_reacthdrid = c.axpdef_reacthdrid LEFT JOIN axpdef_react_cssjs b ON b.axpdef_reacthdrid = c.axpdef_reacthdrid WHERE c.pageno = '" + pageNo + "'";
+            sqlQuery = "SELECT c.axpdef_reacthdrid, a.html_editor_htmlsrc, b.filename, b.filetype, b.css_js_src FROM axpdef_react_html a JOIN axpdef_reacthdr c ON a.axpdef_reacthdrid = c.axpdef_reacthdrid LEFT JOIN axpdef_react_cssjs b ON b.axpdef_reacthdrid = c.axpdef_reacthdrid WHERE c.pageno = '" + pageNo + "'";
             sqlQuery = util.CheckSpecialChars(sqlQuery);
             inputXML += sqlQuery + " </sql>" + HttpContext.Current.Session["axApps"].ToString() + HttpContext.Current.Application["axProps"].ToString() + HttpContext.Current.Session["axGlobalVars"].ToString() + HttpContext.Current.Session["axUserVars"].ToString() + "</sqlresultset>";
             logobj.CreateLog("Call Get HTML File Name Get Choices WS" + inputXML, sessionId, "CallGetFileName-HTMLPages-Ws", "");
@@ -426,18 +426,22 @@ public partial class aspx_reactPages : System.Web.UI.Page
                 XmlDocument doc = new XmlDocument();
                 doc.LoadXml(sqlResult);
                 XmlNodeList xml = doc.SelectNodes("//row//HTML_EDITOR_HTMLSRC | //row//html_editor_htmlsrc");
+                XmlNodeList xml_page_ids = doc.SelectNodes("//row//AXPDEF_REACTHDRID | //row//axpdef_reacthdrid");
                 XmlNodeList xml_filename = doc.SelectNodes("//row//FILENAME | //row//filename");
                 XmlNodeList xml_filetype = doc.SelectNodes("//row//FILETYPE | //row//filetype");
                 XmlNodeList xml_css_js_src = doc.SelectNodes("//row//CSS_JS_SRC | //row//css_js_src");
                 bool fileContent = false;
+                string htmlresult = string.Empty;
+                string htmlFolderPath = HttpContext.Current.Server.MapPath("~/ReactPages/" + projectName);
+                string htmlFilePath = Path.Combine(htmlFolderPath, htmlFileName);
+                var cssFileNames = new List<string>();
+                var jsFileNames = new List<string>();
                 if (xml.Count > 0)
                 {
                     fileContent = true;
-                    string htmlresult = xml[0].InnerText;
-                    string folderPath = HttpContext.Current.Server.MapPath("~/ReactPages/" + projectName);
-                    Directory.CreateDirectory(folderPath);
-                    string filePath = Path.Combine(folderPath, htmlFileName);
-                    File.WriteAllText(filePath, htmlresult, Encoding.UTF8);
+                    htmlresult = HtmlPageAssetHelper.NormalizePageAssetReferences(xml[0].InnerText, pageNo);
+                    string imageRecordId = xml_page_ids.Count > 0 ? xml_page_ids[0].InnerText : string.Empty;
+                    HtmlPageImageHelper.RestoreMissingImages(true, null, new[] { imageRecordId });
                 }
                 if (xml_css_js_src.Count > 0)
                 {
@@ -453,17 +457,28 @@ public partial class aspx_reactPages : System.Web.UI.Page
                         string jscssFileContent = xml_css_js_src[i].InnerText;
                         if (fileType.ToLower() == "js" && !string.IsNullOrWhiteSpace(jscssFileContent) && !string.IsNullOrWhiteSpace(jscssFileName))
                         {
-                            jscssFileName += "_" + pageNo + ".js";
+                            jscssFileName = HtmlPageAssetHelper.NormalizePageAssetFileName(jscssFileName + ".jsx", pageNo);
                             string filePath = Path.Combine(folderPath, jscssFileName);
                             File.WriteAllText(filePath, jscssFileContent, Encoding.UTF8);
+                            jsFileNames.Add(jscssFileName);
                         }
                         else if (fileType.ToLower() == "css" && !string.IsNullOrWhiteSpace(jscssFileContent) && !string.IsNullOrWhiteSpace(jscssFileName))
                         {
-                            jscssFileName += "_" + pageNo + ".css";
+                            jscssFileName = HtmlPageAssetHelper.NormalizePageAssetFileName(jscssFileName + ".css", pageNo);
                             string filePath = Path.Combine(cssfolderPath, jscssFileName);
                             File.WriteAllText(filePath, jscssFileContent, Encoding.UTF8);
+                            cssFileNames.Add(jscssFileName);
                         }
                     }
+                }
+
+                if (xml.Count > 0)
+                {
+                    htmlresult = HtmlPageAssetHelper.EnsureReactPageAssetReferences(htmlresult, cssFileNames, jsFileNames);
+                    htmlresult = HtmlPageAssetHelper.PrepareReactPageHtml(htmlresult, pageNo);
+                    htmlresult = HtmlPageAssetHelper.EnsureReactRuntimeScripts(htmlresult);
+                    Directory.CreateDirectory(htmlFolderPath);
+                    File.WriteAllText(htmlFilePath, htmlresult, Encoding.UTF8);
                 }
 
                 if (!fileContent)

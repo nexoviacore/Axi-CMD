@@ -36,8 +36,13 @@
 
     <script src="../Js/alerts.min.js?v=33" type="text/javascript"></script>
 
-    <script type="text/javascript" src="../Js/login.min.js?v=121"></script>
-    <script src="../Js/ForgotPassword.min.js?v=17" type="text/javascript"></script>
+    <script type="text/javascript" src="../Js/login.min.js?v=129"></script>
+    <script src="../Js/jsencrypt.min.js?v=1" type="text/javascript"></script>
+    <script src="../Js/crypto-js.min.js?v=1" type="text/javascript"></script>
+    <script type="text/javascript">
+        window.forgotPasswordEncryptionPublicKey = '<%= System.Web.HttpUtility.JavaScriptStringEncode(encPublicKey) %>';
+    </script>
+    <script src="../Js/ForgotPassword.min.js?v=18" type="text/javascript"></script>
     <script src="../Js/common.min.js?v=167" type="text/javascript"></script>
 
     <%--<script>

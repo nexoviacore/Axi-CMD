@@ -1,4 +1,4 @@
-﻿var pageCaption = "", cssFileName = [], jsFileName = [], pageNo, validateHtmlPage = true;
+var pageCaption = "", cssFileName = [], jsFileName = [], pageNo, validateHtmlPage = true;
 
 var cssCodeMirror = "";
 var jsCodeMirror = "";
@@ -93,6 +93,13 @@ function applyCodeMirror(editorId, type) {
                             showAlertDialog("error", "Body tag doesn't exists.");
                         }
                         else {
+                            if (typeof transid != "undefined" && transid == "a__rp") {
+                                var baseTag = dom.querySelector("base[data-axp-react-assets='true']");
+                                if (baseTag)
+                                    baseTag.remove();
+                                htmlContent = dom.documentElement.outerHTML;
+                                htmlCodeMirror.setValue(htmlContent);
+                            }
                             SetFieldValue(editorId, htmlContent);
                             UpdateFieldArray(editorId, GetFieldsRowNo(editorId), htmlContent, "parent", "");
                         }
@@ -153,8 +160,8 @@ function applyCodeMirror(editorId, type) {
                     gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
                     extraKeys: { "Alt-F": "findPersistent" }
                 });
-                cssCodeMirror.on("blur", function () {
-                    SetFieldValue(editorId, cssCodeMirror.getValue());
+                cssCodeMirror.on("blur", function (editor) {
+                    SetFieldValue(editorId, editor.getValue());
                     UpdateFieldArray(editorId, GetFieldsRowNo(editorId), $("#" + editorId).val(), "parent", "");
                 });
                 cssCodeMirror.on("keyup", function (editor, event) {
@@ -182,8 +189,8 @@ function applyCodeMirror(editorId, type) {
                     gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
                     extraKeys: { "Alt-F": "findPersistent" }
                 });
-                jsCodeMirror.on("blur", function () {
-                    SetFieldValue(editorId, jsCodeMirror.getValue());
+                jsCodeMirror.on("blur", function (editor) {
+                    SetFieldValue(editorId, editor.getValue());
                     UpdateFieldArray(editorId, GetFieldsRowNo(editorId), $("#" + editorId).val(), "parent", "");
                 });
                 jsCodeMirror.on("keyup", function (editor, event) {
@@ -203,9 +210,57 @@ function applyCodeMirror(editorId, type) {
     });
 }
 
+function setHtmlPageAssetRowVisibility(formRow, type) {
+    var isImage = (type || "").toLowerCase() == "image";
+    formRow.find("input[id^='filename']").closest(".gridElement").toggleClass("d-none", isImage);
+    formRow.find('textarea[id^="css_js_src"]').closest(".gridElement").toggleClass("d-none", isImage);
+    formRow.find("[id^='dc3_image']").closest(".gridElement").toggleClass("d-none", !isImage);
+    formRow.find(".dropzone").filter(function () {
+        return (($(this).attr("id") || "").toLowerCase().indexOf("image") > -1);
+    }).closest(".gridElement").toggleClass("d-none", !isImage);
+}
+
+function restoreHtmlPageImageUpload(fieldId, fileNames) {
+    if (!fieldId || !fileNames)
+        return;
+
+    setTimeout(function () {
+        var imageField = $("#" + fieldId);
+        var imageDropzone = imageField.parent().find(".dropzone")[0];
+        if (imageField.length > 0 && imageDropzone && imageDropzone.dropzone)
+            BindAxpFilesonDep(fieldId, fileNames);
+    }, 0);
+}
+
 function addCSSnJSEditorWRTdata() {
+    if (typeof trackHtmlPageDeletedImages == "function")
+        trackHtmlPageDeletedImages();
+    var imageUploadFieldId = htmlObj.fields.image.replace("AxpFilePath_", "AxpFile_");
+    restoreHtmlPageImageUpload(imageUploadFieldId, $("#" + imageUploadFieldId).val());
+
     $.each($(".formGridRow"), function () {
-        var type = $(this).find("[id^='filetype']").val().toLowerCase();
+        var formRow = $(this);
+        var type = ($(this).find("[id^='filetype']").val() || "").toLowerCase();
+        if (type == "css" || type == "js" || type == "image")
+            setHtmlPageAssetRowVisibility(formRow, type);
+        if (type == "image") {
+            var imageDropzone = formRow.find(".dropzone").filter(function () {
+                return (($(this).attr("id") || "").toLowerCase().indexOf("image") > -1);
+            }).first();
+            var imageFileName = formRow.find("input[id^='filename']");
+            var uploadedImages = imageDropzone.attr("id") ? $("#" + imageDropzone.attr("id").substr(9)).val() : "";
+            restoreHtmlPageImageUpload(imageDropzone.attr("id") ? imageDropzone.attr("id").substr(9) : "", uploadedImages);
+            if (imageFileName.length > 0 && !imageFileName.val() && uploadedImages) {
+                var uploadedImageName = uploadedImages.split(",")[0];
+                var imageFileNameId = imageFileName.attr("id");
+                imageFileName.val(uploadedImageName);
+                SetFieldValue(imageFileNameId, uploadedImageName);
+                UpdateFieldArray(imageFileNameId, GetFieldsRowNo(imageFileNameId), uploadedImageName, "parent", "");
+                UpdateAllFieldValues(imageFileNameId, uploadedImageName);
+            }
+        }
+        if (type != "css" && type != "js")
+            return;
         var textAreaObj = $(this).find('textarea[id^="css_js"]');
         var editorId = textAreaObj.attr('id');
 
@@ -223,8 +278,8 @@ function addCSSnJSEditorWRTdata() {
                 gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
                 extraKeys: { "Alt-F": "findPersistent" }
             });
-            cssCodeMirror.on("blur", function () {
-                SetFieldValue(editorId, cssCodeMirror.getValue());
+            cssCodeMirror.on("blur", function (editor) {
+                SetFieldValue(editorId, editor.getValue());
                 UpdateFieldArray(editorId, GetFieldsRowNo(editorId), $("#" + editorId).val(), "parent");
             });
             cssCodeMirror.on("keyup", function (editor, event) {
@@ -254,8 +309,8 @@ function addCSSnJSEditorWRTdata() {
                 gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
                 extraKeys: { "Alt-F": "findPersistent" }
             });
-            jsCodeMirror.on("blur", function () {
-                SetFieldValue(editorId, jsCodeMirror.getValue());
+            jsCodeMirror.on("blur", function (editor) {
+                SetFieldValue(editorId, editor.getValue());
                 UpdateFieldArray(editorId, GetFieldsRowNo(editorId), $("#" + editorId).val(), "parent");
             });
             jsCodeMirror.on("keyup", function (editor, event) {
@@ -271,6 +326,7 @@ function addCSSnJSEditorWRTdata() {
             jsCodeMirror.getDoc().setValue(textAreaObj.val());
         }
     });
+    $("#wBdr").scrollTop(0);
 }
 
 function loadcontentsFromFile() {
@@ -283,8 +339,10 @@ function loadcontentsFromFile() {
         htmlFileName = `${GetFieldValue("caption000F1").replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.html`;
 
         $('.formGridRow').each(function () {
-            var fileExt = $(this).find("[id^='filetype']").val().toLowerCase();
-            var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.${fileExt}`;
+            var fileExt = ($(this).find("[id^='filetype']").val() || "").toLowerCase();
+            if (fileExt != "css" && fileExt != "js")
+                return;
+            var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}.${fileExt}`;
 
             if (fileExt == "css") {
                 cssFileName.push(fileName);
@@ -301,7 +359,8 @@ function loadcontentsFromFile() {
             cache: false,
             async: false,            
             data: JSON.stringify({
-                htmlFileName, cssFileName, jsFileName, getTemplate: htmlObj.template.flag
+                htmlFileName, cssFileName, jsFileName, getTemplate: htmlObj.template.flag,
+                pageNo: GetFieldValue("pageno000F1") || ""
             }),
             contentType: "application/json; charset=utf-8",
             dataType: "json",
@@ -393,8 +452,10 @@ function onSuccessFileLoad(data) {
     }
     else {
         $('.formGridRow').each(function () {
-            var fileExt = $(this).find("[id^='filetype']").val().toLowerCase();
-            var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.${fileExt}`;
+            var fileExt = ($(this).find("[id^='filetype']").val() || "").toLowerCase();
+            if (fileExt != "css" && fileExt != "js")
+                return;
+            var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}.${fileExt}`;
             var editorid = $(this).find("textarea[id^='css_js_src']").attr('id');
             if (fileExt == "css") {
                 if (typeof data.css[fileName] != "undefined") {
@@ -423,13 +484,15 @@ function loadcontentsFromFileReact() {
         htmlFileName = `${GetFieldValue("caption000F1").replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.html`;
 
         $('.formGridRow').each(function () {
-            var fileExt = $(this).find("[id^='filetype']").val().toLowerCase();
+            var fileExt = ($(this).find("[id^='filetype']").val() || "").toLowerCase();
+            if (fileExt != "css" && fileExt != "js")
+                return;
             if (fileExt == "css") {
-                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.${fileExt}`;
+                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}.${fileExt}`;
                 cssFileName.push(fileName);
             }
             else if (fileExt == "js") {
-                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.jsx`;
+                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}.jsx`;
                 jsFileName.push(fileName);
             }
         });
@@ -441,7 +504,8 @@ function loadcontentsFromFileReact() {
             cache: false,
             async: false,
             data: JSON.stringify({
-                htmlFileName, cssFileName, jsFileName, getTemplate: htmlObj.template.flag
+                htmlFileName, cssFileName, jsFileName, getTemplate: htmlObj.template.flag,
+                pageNo: GetFieldValue("pageno000F1") || ""
             }),
             contentType: "application/json; charset=utf-8",
             dataType: "json",
@@ -525,10 +589,12 @@ function onSuccessFileLoadReact(data) {
     }
     else {
         $('.formGridRow').each(function () {
-            var fileExt = $(this).find("[id^='filetype']").val().toLowerCase();
+            var fileExt = ($(this).find("[id^='filetype']").val() || "").toLowerCase();
+            if (fileExt != "css" && fileExt != "js")
+                return;
             var editorid = $(this).find("textarea[id^='css_js_src']").attr('id');
             if (fileExt == "css") {
-                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.${fileExt}`;
+                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}.${fileExt}`;
                 if (typeof data.css[fileName] != "undefined") {
                     $("#" + editorid).val(data.css[fileName]);
                     if ($("#" + editorid).next(".CodeMirror").length > 0)
@@ -536,7 +602,7 @@ function onSuccessFileLoadReact(data) {
                 }
             }
             else if (fileExt == "js") {
-                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}_${GetFieldValue("pageno000F1")}.jsx`;
+                var fileName = `${$(this).find("[id^='filename']").val().replace(/ /g, "_")}.jsx`;
                 if (typeof data.js[fileName] != "undefined") {
                     $("#" + editorid).val(data.js[fileName]);
                     if ($("#" + editorid).next(".CodeMirror").length > 0)
@@ -696,13 +762,31 @@ function createHtmlEditor(editorId) {
 
 function addCssJs(type, isfromfile = false) {
     var textAreaObj, formRowId;
+    if (!isfromfile && (type == "addCssRow" || type == "addJsRow")) {
+        var incompleteCssJsRow = $("#DivFrame3 .formGridRow").filter(function () {
+            var row = $(this);
+            var fileType = (row.find("[id^='filetype']").val() || "").toLowerCase();
+            if (fileType != "css" && fileType != "js")
+                return false;
+
+            var source = row.find("textarea[id^='css_js_src']").first();
+            var codeMirror = source.next(".CodeMirror")[0];
+            var content = codeMirror && codeMirror.CodeMirror ? codeMirror.CodeMirror.getValue() : source.val();
+            return $.trim(content || "") == "";
+        }).first();
+        if (incompleteCssJsRow.length > 0) {
+            showAlertDialog("warning", "Enter CSS or JavaScript content before adding another row.");
+            return;
+        }
+    }
+
     if (!$("#DivFrame3").is(":visible")) {
         if (recordid != "0" && DCHasDataRows[2].toLowerCase() == "false") {
             $("[id^=gridAddBtn]").trigger("click");
         }
         $("[id^=gridAddBtnAdd]").addClass('d-none');
+        ToggleWizardDc("3", "show");
         $("#DivFrame3").show();
-        $("#DivFrame3").removeClass('d-none');
         formRowId = "gridrowWrap3-001";
     }
     else {
@@ -715,7 +799,18 @@ function addCssJs(type, isfromfile = false) {
     }
 
     textAreaObj = $("#" + formRowId).find('textarea[id^="css_js"]');
-    if (!$(textAreaObj).hasClass("CodeMirrorApplied")) {
+    if (type == "addImageRow") {
+        var typeID = $("#" + formRowId).find("input[id^='filetype']").attr("id");
+        $("#" + typeID).val("Image");
+        SetFieldValue(typeID, "Image");
+        UpdateFieldArray(typeID, GetFieldsRowNo(typeID), "Image", "parent");
+        if (isfromfile == false) {
+            setTimeout(function () {
+                formGridRowBlur($("#" + typeID));
+            }, 0)
+        }
+    }
+    else if (!$(textAreaObj).hasClass("CodeMirrorApplied")) {
         if (type == "addCssRow") {
             $("#" + formRowId).find('label[for^="css_js"]').text("Css");
             $("#" + formRowId).find("[id^='filetype']").val("Css");
@@ -743,7 +838,9 @@ function addCssJs(type, isfromfile = false) {
             }
         }
     }
-
+    var assetType = type == "addImageRow" ? "Image" : $("#" + formRowId).find("[id^='filetype']").val();
+    if (assetType)
+        setHtmlPageAssetRowVisibility($("#" + formRowId), assetType);
     $("html").on("blur", "[id^='filename']", function () {
         var name = $(this).val();
         var regex = /^[0-9a-zA-Z\_ .]+$/; 
@@ -762,7 +859,7 @@ function addCssJs(type, isfromfile = false) {
     
     //$("#wizardBodyFooterWrapper .wizardBodyContent").scrollTop($("#wizardBodyFooterWrapper .wizardBodyContent")[0].scrollHeight);
 
-    if (htmlObj.template.flag) {
+    if (htmlObj.template.flag && type != "addImageRow") {
         htmlObj.template.grId = formRowId;
     }
 }
@@ -773,6 +870,18 @@ function previewHtmlPage() {
         return;
     }  
     createPopup(`htmlPages.aspx?load=${GetFieldValue("pageno000F1") || ""}`, undefined, undefined, undefined, () => {
+        setTimeout(() => {
+            $("#popupIframeRemodal:visible").css("pointer-events", "none");
+        }, 0);
+    });
+}
+
+function previewReactPage() {
+    if (!+recordid) {
+        showAlertDialog("warning", "Please save this HTML Page");
+        return;
+    }
+    createPopup(`reactPages.aspx?load=${GetFieldValue("pageno000F1") || ""}`, undefined, undefined, undefined, () => {
         setTimeout(() => {
             $("#popupIframeRemodal:visible").css("pointer-events", "none");
         }, 0);

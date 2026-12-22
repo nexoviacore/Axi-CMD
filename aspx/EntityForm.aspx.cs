@@ -51,7 +51,6 @@ public partial class aspx_EntityForm : System.Web.UI.Page
     ArrayList paramNames = new ArrayList();
     ArrayList paramValues = new ArrayList();
     string formFoadData = "";
-
     public static List<string> entityFormProperties = new List<string> { "CONNECTEDDATA_CONFIG", "THEME" };
     public string langType = "en";
     public string direction = "ltr";
@@ -216,6 +215,7 @@ public partial class aspx_EntityForm : System.Web.UI.Page
         visibleDCs = strObj.GetVisibleDCs();
         logobj.CreateLog("    Recordid = " + rid, sid, fileName, "");
         ASB.WebService objws = new ASB.WebService();
+        TStructData strDataObj = null;
         if (rid != "0")
         {
             hdnTstPermission.Value = objws.GetTstPermissions(transId, "recordid", rid, "view");
@@ -284,6 +284,14 @@ public partial class aspx_EntityForm : System.Web.UI.Page
             //loadXml = util.ReplaceImagePath(loadXml);//AxpImagePath needs to be replaced with empty if the "save Image in DB" key exist in advance configuration. 
             loadRes = objWebServiceExt.CallLoadDataWS(transId, loadXml, structRes, rid, proj);
             loadRes = loadRes.Split('♠')[1];
+            try
+            {
+                strDataObj = new TStructData(loadRes, transId, rid, strObj);
+            }
+            catch (Exception ex)
+            {
+                logobj.CreateLog("Exception in Tstruct data get axp_recid1 from dataset :--- " + ex.StackTrace, HttpContext.Current.Session["nsessionid"].ToString(), "Exception-" + transId, "");
+            }
         }
         else
         {
@@ -327,9 +335,10 @@ public partial class aspx_EntityForm : System.Web.UI.Page
                 //HandleFormLoadErr(loadRes, queryString);
             }
 
-            TStructData strDataObj = new TStructData(loadRes, transId, "0", strObj);
+            //TStructData strDataObj = new TStructData(loadRes, transId, "0", strObj);
             try
             {
+                strDataObj = new TStructData(loadRes, transId, "0", strObj);
                 var axp_recid1 = strDataObj.GetFieldValue("1", "axp_recid1");
                 if (rid == "0" && axp_recid1 != string.Empty && axp_recid1 != "0")
                     rid = axp_recid1.ToString();
@@ -368,7 +377,7 @@ public partial class aspx_EntityForm : System.Web.UI.Page
 
         if (strObj.AxImageFields.Count > 0 || strObj.ContainsGridAttach || strObj.ContainsGridRefer || strObj.ContainsImage)
         {
-            TStructData strDataObj = null;
+            strDataObj = null;
             try
             {
                 DateTime wstime = DateTime.Now;
@@ -380,16 +389,30 @@ public partial class aspx_EntityForm : System.Web.UI.Page
                 logObj.CreateLog("Error in Data Load: Exception:" + ex.Message, HttpContext.Current.Session["nsessionid"].ToString(), "Data Load", "new", "");
             }
         }
+        string key = string.Empty;
+        key = util.GetTstDataId(transId);
+        Session.Add(key, strDataObj);
 
-        WriteTstJsArrayDef(strObj);
+        WriteTstJsArrayDef(strObj, key);
         tstScript.Append(strObj.GetJScriptArrays(strObj));
 
         return loadRes;
     }
 
-    private void WriteTstJsArrayDef(TStructDef strObj)
+    private void WriteTstJsArrayDef(TStructDef strObj, string tstKey)
     {
         tstJsArrays.Append("<script type='text/javascript'>");
+        tstJsArrays.Append("var EntityFormDCButtons = " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(strObj.entityFormPageActionButtons) + ";");
+        tstJsArrays.Append("var tstDataId='" + tstKey + "';");
+        ArrayList entityFormGridButtons = new ArrayList();
+        for (int i = 0; i < strObj.gridScriptButtons.Count && i < strObj.gridScriptDcNo.Count; i++)
+        {
+            Hashtable gridButton = new Hashtable();
+            gridButton["dcNo"] = strObj.gridScriptDcNo[i].ToString();
+            gridButton["html"] = strObj.gridScriptButtons[i].ToString();
+            entityFormGridButtons.Add(gridButton);
+        }
+        tstJsArrays.Append("var EntityFormGridButtons = " + new System.Web.Script.Serialization.JavaScriptSerializer().Serialize(entityFormGridButtons) + ";");
         if (strObj.tstHyperLink)
         {
             tstJsArrays.Append("var HLinkPop = new Array();var HLinkName = new Array();var HLinkSource = new Array();var HLinkLoad = new Array();var HLinkParamName = new Array();var HLinkParamValue = new Array();");
@@ -414,10 +437,11 @@ public partial class aspx_EntityForm : System.Web.UI.Page
             tstJsArrays.Append("var FNames = new Array();var FldsFrmLst = new Array();var ExprPosArray= new Array();var FLowerNames = new Array();var FToolTip = new Array();var FDataType = new Array();var FTableTypeVal = new Array();");
             tstJsArrays.Append("var FMaxLength = new Array();var FDecimal = new Array();var FDupDecimals=new Array(); var FldValidateExpr = new Array();var FCaption = new Array();var HTMLFldNames = new Array();var FCustDecimal=new Array();var FNumDisplayTot=new Array();");
             tstJsArrays.Append("var FldFrameNo = new Array();var FldDcRange = new Array();var FProps = new Array(); var ExpFldNames = new Array();");
-            tstJsArrays.Append("var Expressions = new Array();var Formcontrols = new Array();var tstActionName=new Array();var tstActionCaption=new Array();var actParRefresh=new Array();var actSaveTask=new Array();var PatternNames = new Array();var Patterns = new Array();var SFormControls=new Array();var SFCFldNames=new Array();var SFCApply=new Array();var SFCActionName=new Array();var actScriptTask=new Array();var actScriptCancel=new Array();var actScriptActive=new Array();var actScriptPushtoQueue=new Array();var SFCIsActive=new Array();var actScriptQueueName=new Array();");
+            tstJsArrays.Append("var Expressions = new Array();var Formcontrols = new Array();var tstActionName=new Array();var tstActionCaption=new Array();var actParRefresh=new Array();var actSaveTask=new Array();var PatternNames = new Array();var Patterns = new Array();var SFormControls=new Array();var SFCFldNames=new Array();var SFCApply=new Array();var SFCActionName=new Array();var actScriptTask=new Array();var actScriptCancel=new Array();var actScriptActive=new Array();var actScriptPushtoQueue=new Array();var SFCIsActive=new Array();var actScriptQueueName=new Array();var actConfreq=new Array();var actConfmsg=new Array();");
             tstJsArrays.Append("var FMoe = new Array();var FldDependents = new Array();var FldParents = new Array();var ClientFldParents = new Array();var FldAutoSelect = new Array();var FldIsSql = new Array();var FldAlignType = new Array();var FldIsAPI = new Array();var FldDSqlParams=new Array();");
             tstJsArrays.Append("var FldRapidDeps = new Array();var FldRapidDepType = new Array();var FldRapidExpDeps = new Array();var FldRapidParents = new Array();var FldPurpose= new Array();var FSetCarry=new Array();");
         }
+
         //Add dependency arrays 
         tstJsArrays.Append("var DArray = new Array();var PArray = new Array();var CArray = new Array();var FldChkSeparator = new Array();var FldMgsSeparator=new Array();var FFieldType=new Array();;var FFieldHidden=new Array();var FFieldAcceptApi=new Array();var FFieldIntelli=new Array();var FldMaskType=new Array();var FldMaskDetails=new Array();var FFieldReadOnly=new Array();var FldFillFromAPI=new Array();");
         //add general arrays

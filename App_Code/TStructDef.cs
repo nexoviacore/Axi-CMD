@@ -91,6 +91,7 @@ public class TStructDef
     public ArrayList customLblDcNo = new ArrayList();
     public ArrayList pageActionButtons = new ArrayList();
     public ArrayList pageActionDcNo = new ArrayList();
+    public ArrayList entityFormPageActionButtons = new ArrayList();
     public ArrayList dcTable = new ArrayList();
 
     public ArrayList gridScriptButtons = new ArrayList();
@@ -4073,6 +4074,28 @@ public class TStructDef
     /// </summary>
     /// <param name="btnNodes"></param>
     /// <param name="btnType"></param>
+    // Buttons that only carry an action name get their file upload details from the matching node in the structure's actions.
+    private void GetFileUploadDetailsFromActionNode(string action, ref string fileupload, ref string fmessage, ref string ftype)
+    {
+        XmlNode actionNodes = xmlDoc.SelectSingleNode("//actions[@cat='actions']");
+        if (actionNodes == null)
+            return;
+        foreach (XmlNode actionNode in actionNodes.ChildNodes)
+        {
+            if (actionNode.NodeType != XmlNodeType.Element || !string.Equals(actionNode.Name, action, StringComparison.OrdinalIgnoreCase))
+                continue;
+            if (actionNode.Attributes["fileupload"] != null)
+            {
+                fileupload = actionNode.Attributes["fileupload"].Value;
+                if (actionNode.Attributes["fmsg"] != null)
+                    fmessage = actionNode.Attributes["fmsg"].Value;
+                if (actionNode.Attributes["ftype"] != null)
+                    ftype = actionNode.Attributes["ftype"].Value;
+            }
+            return;
+        }
+    }
+
     private void XmlPageLoadButton(XmlNode btnNodes, string btnType)
     {
         if ((btnNodes.Attributes["cat"] != null) && (btnNodes.Attributes["cat"].Value == "btn"))
@@ -4126,6 +4149,8 @@ public class TStructDef
             {
                 cancelBtn = btnNodes.Attributes["rem"].Value;
             }
+            if (action != "" && isScript != "true" && fileupload == string.Empty && ftype == string.Empty && fmessage == string.Empty)
+                GetFileUploadDetailsFromActionNode(action, ref fileupload, ref fmessage, ref ftype);
             string divDirection = "left";
             if (HttpContext.Current.Session["language"].ToString() == "ARABIC")
             {
@@ -4247,8 +4272,20 @@ public class TStructDef
 
             pageActionButtons.Add(btnHtml.ToString());
             pageActionDcNo.Add(dcs.Count.ToString());
+            AddEntityFormPageActionButton(dcs.Count.ToString(), btnHtml.ToString());
             btnHtml = new StringBuilder();
         }
+    }
+
+    private void AddEntityFormPageActionButton(string dcNo, string buttonHtml)
+    {
+        if (string.IsNullOrEmpty(buttonHtml))
+            return;
+
+        Hashtable entityFormButton = new Hashtable();
+        entityFormButton["dcNo"] = dcNo;
+        entityFormButton["html"] = buttonHtml;
+        entityFormPageActionButtons.Add(entityFormButton);
     }
 
     private void XmlPageLoadDWBButton(XmlDocument FormBtnNodes, int frameNo)
@@ -4508,6 +4545,7 @@ public class TStructDef
 
                         pageActionButtons.Add(btnHtml.ToString());
                         pageActionDcNo.Add(dcs.Count.ToString());
+                        AddEntityFormPageActionButton(dcs.Count.ToString(), btnHtml.ToString());
                         btnHtml = new StringBuilder();
                     }
                 }
@@ -8011,15 +8049,17 @@ public class TStructDef
                 }
                 else if (fldDataType.ToLower() == "numeric")
                 {
+                    if ((fldFieldType != string.Empty && fldFieldType.ToLower() == "random number"))
+                    { randomFunClass = "randomnum "; }
                     if (IsFillGridCall)
                     {
-                        fldCss = " readonly disabled tabindex=\"-1\" class=\"form-control w-100 border bg-transparent overflow-hidden resize-none  labelInp tem flddis  Family number " + bsClass + "\" ";
-                        fldHdnCss = " readonly disabled tabindex=\"-1\" class=\"form-control w-100 border bg-transparent overflow-hidden resize-none  labelInp tem flddis  Family number " + bsClass + "\" ";
+                        fldCss = " readonly disabled tabindex=\"-1\" class=\"form-control w-100 border bg-transparent overflow-hidden resize-none  labelInp tem flddis  Family number " + randomFunClass + bsClass + "\" ";
+                        fldHdnCss = " readonly disabled tabindex=\"-1\" class=\"form-control w-100 border bg-transparent overflow-hidden resize-none  labelInp tem flddis  Family number " + randomFunClass + bsClass + "\" ";
                     }
                     else
                     {
-                        fldCss = " disabled tabindex=\"-1\" class=\"tem flddis form-control  Family number " + bsClass + "\" ";
-                        fldHdnCss = " disabled  tabindex=\"-1\" class=\"tem flddis form-control  Family number " + bsClass + "\" ";
+                        fldCss = " disabled tabindex=\"-1\" class=\"tem flddis form-control  Family number " + randomFunClass + bsClass + "\" ";
+                        fldHdnCss = " disabled  tabindex=\"-1\" class=\"tem flddis form-control  Family number " + randomFunClass + bsClass + "\" ";
                     }
                 }
                 else

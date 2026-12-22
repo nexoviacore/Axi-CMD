@@ -53,6 +53,19 @@ namespace AxiApi.Repositories
 
                     var db = await _axExtend.GetDB();
 
+                    SQLResult qualifyResult = await db.ExecuteSQLAsync(SqlQueries.CheckKeyfieldQualifies,
+                        new[] { ":transid", ":keyfield" }, new[] { DbType.String, DbType.String },
+                        new object[] { transId.ToLower(), keyField.ToLower() });
+                    if (!string.IsNullOrEmpty(qualifyResult?.error))
+                    {
+                        _logger.LogError("Database error checking keyfield qualification: {Error}", qualifyResult.error);
+                        throw new DatabaseException(qualifyResult.error, "SELECT");
+                    }
+                    if (qualifyResult?.data == null || qualifyResult.data.Rows.Count == 0 || Convert.ToInt32(qualifyResult.data.Rows[0][0]) == 0)
+                    {
+                        throw new ArgumentException($"'{keyField}' cannot be the key field of '{transId}'. Pick an autogenerate field or a visible text field with Allow Duplicate = False.");
+                    }
+
                     // 1. Check if record exists
                     string checkSql = SqlQueries.CheckTstructPropsExists;
                     string[] checkParamNames = { ":transid" };
@@ -103,7 +116,7 @@ namespace AxiApi.Repositories
 
                     return true;
                 }
-                catch (DatabaseException)
+                catch (Exception ex) when (ex is DatabaseException || ex is ArgumentException)
                 {
                     // Business or query syntax errors should not be retried
                     throw;

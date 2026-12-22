@@ -380,10 +380,11 @@
                                             <input id="ivInSearchInput" type="search" class="form-control form-control-flush ps-12 me-3 flex-grow-1"
                                                 name="search" value="" />
 
-                                            <button id="ivInSearchInputButton" class="btn btn-light fw-bold flex-shrink-0"
+                                            <button id="ivInSearchInputButton" type="button" class="btn btn-light fw-bold flex-shrink-0"
                                                 data-target="ivInSearchInput">
                                                 <span id="ivInSearchInputButtonLoader" class="spinner-border spinner-border-sm align-middle me-2 d-none"></span>
-                                                Search with All Records ?
+                                                <%--Search with All Records ?--%>
+                                                Search with next page records ?
                                             </button>
                                         </div>
                                     </div>

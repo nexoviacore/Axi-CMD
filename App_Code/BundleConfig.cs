@@ -383,7 +383,9 @@ public class BundleConfig
              "~/Js/jsclient.js",
              "~/Js/tstructvars.js",
              "~/Js/Entity-common.js",
-             "~/Js/EntityForm.js"
+             "~/Js/EntityForm.js",
+             "~/Js/jsencrypt.js",
+             "~/Js/crypto-js.js"
              );
         DataPageJS.EnableFileExtensionReplacements = true;
         DataPageJS.Transforms.Add(JsContentMimeType);

@@ -313,6 +313,8 @@ namespace ASBExt
             }
             catch (Exception ex)
             {
+                if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;
                 CallExceptionErrorPage("GetParams", ex.Message.ToString(), "GetParams-" + transId + "");
             }
@@ -447,6 +449,8 @@ namespace ASBExt
                     response["dataId"] = dataId;
                     result = response.ToString();
                 }
+                else if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\" The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 else
                 {
                     result = "<error>" + ex.Message.ToString();
@@ -577,6 +581,8 @@ namespace ASBExt
                 {
                     result = "{\"error\":[{\"msg\":\"This process taking long time than expected. You will get notified once process is completed.\"}]}";
                 }
+                else if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 else
                     CallExceptionErrorPage("RemoteDoAction", ex.Message.ToString(), "RemoteDoAction-" + transId + "");
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;
@@ -625,6 +631,8 @@ namespace ASBExt
             }
             catch (Exception ex)
             {
+                if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;
                 CallExceptionErrorPage("GetMultiLevelMenu", ex.Message.ToString(), "GetMultiLevelMenu-" + transId + "");
             }
@@ -922,6 +930,8 @@ namespace ASBExt
             }
             catch (Exception ex)
             {
+                if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;
                 CallExceptionErrorPage("LoadData", ex.Message.ToString(), "LoadData-" + transId + "");
             }
@@ -964,6 +974,8 @@ namespace ASBExt
             }
             catch (Exception ex)
             {
+                if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;
                 CallExceptionErrorPage("DoFormLoad", ex.Message.ToString(), "DoFormLoad-" + transId + "");
             }
@@ -1410,6 +1422,8 @@ namespace ASBExt
             }
             catch (Exception ex)
             {
+                if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are invalid. Please contact your administrator.\"}]}";
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;
                 CallExceptionErrorPage("SaveData", ex.Message.ToString(), "SaveData-" + transId + "");
             }
@@ -2364,6 +2378,8 @@ namespace ASBExt
                 {
                     result = "{\"error\":[{\"msg\":\"This process taking long time than expected. You will get notified once process is completed.\"}]}";
                 }
+                else if (ex.Message == "The request failed with HTTP status 404: Not Found." && result == "")
+                    result = "{\"error\":[{\"msg\":\"The ASB paths configured in AxpertAdmin are not proper. Please contact your administrator.\"}]}";
                 else
                     CallExceptionErrorPage("RemoteDoScript", ex.Message.ToString(), "RemoteDoScript-" + transId + "");
                 result = ObjExecTr.ResponseErrorMsg("Kernel - " + ex.Message) + "♠" + result;

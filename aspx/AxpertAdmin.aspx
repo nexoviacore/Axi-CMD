@@ -1134,7 +1134,7 @@
                                                 <div class="configLeftForm card-title align-items-start flex-column">
                                                     <div>
                                                         <h3>
-                                                            <asp:Label ID="Label3" runat="server">Axpert Captcha Settings</asp:Label>
+                                                            <asp:Label ID="Label3" runat="server">Axpert SignIn Page & Captcha Settings</asp:Label>
                                                         </h3>
                                                     </div>
                                                 </div>
@@ -1156,7 +1156,7 @@
                                                             <div class="clearfix"></div>
                                                         </div>
                                                     </div>
-                                                    <div class="postgresodbc configRightFormFields row g-3 align-items-center">
+                                                    <div class="configRightFormFields row g-3 align-items-center">
                                                         <div class="col-md-4 col-sm-12">
                                                             <asp:Label ID="Label37" class="form-label fw-boldest text-dark fs-6 mb-0" runat="server">Enabled Captcha</asp:Label>
                                                         </div>
@@ -1194,6 +1194,18 @@
                                                                 <option value="Alpha">Alpha</option>
                                                                 <option value="Numeric">Numeric</option>
                                                             </select>
+                                                        </div>
+                                                        <div class="clearfix"></div>
+                                                    </div>
+
+                                                    <div class="configRightFormFields row g-3 align-items-center">
+                                                        <div class="col-md-4 col-sm-12">
+                                                            <asp:Label ID="Label40" class="form-label fw-boldest text-dark fs-6 mb-0" runat="server">Single Sign-In (Username & Password on a Single Page)</asp:Label>
+                                                        </div>
+                                                        <div class="col-md-8 col-sm-12">
+                                                            <div class="form-check form-switch form-check-custom px-1 ">
+                                                                <input type="checkbox" id="chkbSingleSignin" runat="server" autocomplete="off" class="form-check-input h-25px w-45px opacity-100" />
+                                                            </div>
                                                         </div>
                                                         <div class="clearfix"></div>
                                                     </div>
@@ -1531,7 +1543,7 @@
     <script src="../ThirdParty/jquery-confirm-master/jquery-confirm.min.js?v=2" type="text/javascript"></script>
     <script src="../Js/alerts.min.js?v=33" type="text/javascript"></script>
     <script src="../Js/xmlToJson.min.js?v=2"></script>
-    <script src="../Js/config.min.js?v=36" type="text/javascript"></script>
+    <script src="../Js/config.min.js?v=40" type="text/javascript"></script>
     <script src="../Js/lang/content-<%=langType%>.js?v=64" type="text/javascript"></script>
     <script src="../Js/common.min.js?v=167" type="text/javascript"></script>
 </body>

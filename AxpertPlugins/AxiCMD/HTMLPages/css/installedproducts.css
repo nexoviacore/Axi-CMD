@@ -1,0 +1,145 @@
+/* Installed products page. Builds on axiconfig.css (tokens, tabs, filter, search, table sheet, notes); only what this page
+   adds is here: the version and status cells, the attempts disclosure and the history rows it opens. */
+
+.ac-head > .ac-btn { flex: none; }
+
+/* The three type words fill the tab rule, so search and the filter get their own line under it */
+.ip-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: -4px; }
+.ip-tools .ac-search, .ip-tools .ac-filter { margin-bottom: 0; }
+
+/* Search glass, drawn at the start edge of the field */
+.ip-tools .ac-search input {
+  padding-inline-start: 36px;
+  background: var(--sheet) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%235b6482' stroke-width='1.6' stroke-linecap='round'%3E%3Ccircle cx='7' cy='7' r='4.5'/%3E%3Cpath d='M10.5 10.5L14 14'/%3E%3C/svg%3E") no-repeat left 12px center / 16px;
+}
+[dir="rtl"] .ip-tools .ac-search input { background-position: right 12px center; }
+
+/* Product rows only (child selectors), so the history table nested in a row keeps its own tighter cells */
+.ip-table > tbody > tr:not(.ip-history) > td { padding-block: 14px; vertical-align: middle; }
+.ip-table > thead th:first-child { width: 36%; }
+.ip-name { font-size: 15px; font-weight: 600; unicode-bidi: plaintext; overflow-wrap: anywhere; }
+
+/* Versions are identifiers the user picks in the palette, set like counts: Bahnschrift with even figures */
+.ip-ver { font-family: var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ip-col-ver .ip-ver { font-size: 16px; font-weight: 600; }
+.ip-none { color: var(--slate); }
+
+/* Last attempt: the result as a small tag (red tint only when it failed), then a Slate line with the version and when */
+.ip-result {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px 2px 6px;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: var(--paper);
+}
+.ip-result svg { flex: none; width: 14px; height: 14px; }
+.ip-ok { color: var(--ink); }
+.ip-ok svg { color: var(--slate); }
+.ip-fail { color: var(--error); border-color: #efc4be; background: var(--error-tint); }
+.ip-meta { display: block; margin-top: 5px; font-size: 12.5px; color: var(--slate); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ip-by { color: var(--slate); white-space: nowrap; }
+
+/* "12 attempts": a small secondary button with a CSS chevron that turns down when the history is open */
+/* The label is English ("12 attempts"), so it keeps its own order in a right-to-left shell */
+.ip-toggle { display: inline-flex; width: 100%; align-items: center; gap: 8px; white-space: nowrap; font-variant-numeric: tabular-nums; direction: ltr; }
+/* Down when closed, up when open: physical borders, so the chevron does not turn sideways in RTL */
+.ip-toggle::after {
+  content: "";
+  margin-left: auto;
+  width: 6px;
+  height: 6px;
+  border-right: 2px solid var(--slate);
+  border-bottom: 2px solid var(--slate);
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform 0.15s ease-out;
+}
+.ip-toggle[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
+.ip-toggle[aria-expanded="true"] { color: var(--signal); border-color: var(--signal); background: var(--signal-tint); }
+.ip-toggle[aria-expanded="true"]::after { border-color: var(--signal); }
+
+/* An opened row and its history read as one block: same wash, no rule between them */
+.ip-open > td { background: var(--head); border-bottom: 0; }
+
+/* ---- History: the attempts of one product, a ruled list inside the sheet (no nested card) ---- */
+.ip-history > td { padding: 0 16px 14px; background: var(--head); }
+.ip-table tbody tr.ip-history:hover { background: transparent; }
+/* separate + overflow so the 6px corners show; the row rules sit on the cells */
+.ip-log { width: 100%; border-collapse: separate; border-spacing: 0; overflow: hidden; border: 1px solid var(--rule); border-radius: 6px; background: var(--sheet); font-size: 13px; }
+.ip-log th {
+  position: static;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: start;
+  color: var(--slate);
+  background: var(--head);
+  border-bottom: 1px solid var(--rule);
+}
+.ip-log td { padding: 8px 12px; border-bottom: 1px solid var(--rule); vertical-align: top; }
+.ip-log tr:last-child td { border-bottom: 0; }
+/* axiconfig.css drops the rules inside the sheet's last row, which would include a history opened there */
+@media (min-width: 601px) {
+  .ip-log tbody tr:not(:last-child) > td { border-bottom: 1px solid var(--rule); }
+}
+.ip-when { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ip-remarks { max-width: 70ch; color: var(--slate); overflow-wrap: anywhere; unicode-bidi: plaintext; }
+.ip-log .ip-fail-row .ip-remarks { color: var(--ink); }
+
+/* Dates and "Version1 · 4 Dec 2026, 17:45" are English runs: each keeps its own order, still aligned with the RTL page */
+.ip-meta, .ip-when { unicode-bidi: plaintext; }
+[dir="rtl"] :is(.ip-meta, .ip-when, .ip-remarks) { text-align: right; }
+#ipStatus { padding-block: 56px; }
+#ipStatus.ac-error { color: var(--error); }
+.ac-status code { font: 12.5px var(--code); color: var(--ink); }
+
+/* Foot of an opened history: "10 of 85" in the range style, then Show all and Close */
+.ip-log-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; }
+.ip-range { font: 13px var(--display); color: var(--slate); font-variant-numeric: tabular-nums; unicode-bidi: plaintext; }
+.ip-log-actions { display: flex; gap: 6px; }
+.ip-nowrap { white-space: nowrap; }
+/* the pill is placed by translate(x, y) from the script, so it starts at the top corner, not the bottom */
+.ip-pill { top: 0; bottom: auto; }
+
+/* History opens in place, once, when the user asks for it */
+.ip-history { animation: ac-fade 0.18s ease-out; }
+
+::selection { color: #fff; background: var(--ink); }
+
+@media (max-width: 900px) {
+  .ip-col-by, .ip-by, .ip-log .ip-col-branch { display: none; }
+}
+
+/* Shown under the product name only where the Installed version column is dropped */
+.ip-ver-inline { display: none; }
+
+@media (max-width: 600px) {
+  .ac-head { flex-direction: row; align-items: flex-end; }
+  .ac-tabs { flex-wrap: wrap; gap: 6px 18px; }
+  .ac-tab { font-size: 20px; white-space: nowrap; }
+  .ip-col-ver { display: none; }
+  .ip-table > thead th:first-child { width: auto; }
+  .ip-ver-inline { display: block; margin-top: 2px; font-size: 12.5px; color: var(--slate); }
+  .ip-meta { white-space: normal; }
+  /* The button shows the number only; the column header says what it counts */
+  .ip-toggle .ip-word { display: none; }
+  .ip-attempts-head { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+  .ip-history > td { padding-inline: 10px; }
+  /* History: each attempt stacks (when and result on one line, then version, then the remarks) */
+  .ip-log thead { display: none; }
+  .ip-log tr { display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; padding: 8px 10px; border-bottom: 1px solid var(--rule); }
+  .ip-log tr:last-child { border-bottom: 0; }
+  .ip-log td { padding: 0; border: 0; }
+  .ip-log .ip-col-who, .ip-log .ip-col-branch { display: none; }
+  .ip-log .ip-ver { grid-column: 1 / -1; grid-row: 2; font-size: 12.5px; color: var(--slate); }
+  .ip-log .ip-remarks { grid-column: 1 / -1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ip-toggle::after { transition: none; }
+  .ip-history { animation: none; }
+}

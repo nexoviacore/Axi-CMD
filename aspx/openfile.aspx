@@ -1,1 +1,1 @@
-<%@ Page Language="VB" AutoEventWireup="false" CodeFile="openfile.aspx.vb"  Inherits="openfile" %>
+<%@ Page Language="C#" AutoEventWireup="true" CodeFile="openfile.aspx.cs" Inherits="openfile" %>
